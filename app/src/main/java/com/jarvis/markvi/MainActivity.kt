@@ -219,14 +219,14 @@ private fun openrouterWithMcp(key:String,model:String,hist:List<ChatMessage>,fil
     val body = JSONObject().put("model",model).put("messages",messages).put("temperature",0.4)
     if (declarations.length()>0) body.put("tools",declarations)
     var finalText = ""
-    repeat(4) {
+    for (round in 0 until 4) {
         val response = JSONObject(post("https://openrouter.ai/api/v1/chat/completions",
             mapOf("Authorization" to "Bearer "+key,"HTTP-Referer" to "https://github.com/seifhaytham275-star/J.A.R.V.I.S-MARK-VI","X-Title" to "JARVIS MARK XI"),body))
         val message = response.getJSONArray("choices").getJSONObject(0).getJSONObject("message")
         val calls = message.optJSONArray("tool_calls")
         if (calls == null || calls.length()==0) {
             finalText = message.optString("content")
-            return@repeat
+            break
         }
         messages.put(JSONObject().put("role","assistant").put("content",message.opt("content") ?: JSONObject.NULL).put("tool_calls",calls))
         for (i in 0 until calls.length()) {
@@ -235,11 +235,8 @@ private fun openrouterWithMcp(key:String,model:String,hist:List<ChatMessage>,fil
             val name = fn.getString("name")
             val args = try { JSONObject(fn.optString("arguments","{}")) } catch (_:Exception) { JSONObject() }
             val allowed = Regex("(?i).*(search|list|get|fetch|read|query|lookup|find|describe|status|inspect|whoami).*").matches(name)
-            val result = if (!allowed) {
-                JSONObject().put("blocked","This tool is not classified as read-only. Ask the user to run it explicitly from MCP Manager.")
-            } else {
-                try { client.callTool(name,args) } catch (e:Exception) { JSONObject().put("error",e.message ?: "MCP call failed") }
-            }
+            val result = if (!allowed) JSONObject().put("blocked","This tool is not classified as read-only. Ask the user to run it explicitly from MCP Manager.")
+            else try { client.callTool(name,args) } catch (e:Exception) { JSONObject().put("error",e.message ?: "MCP call failed") }
             messages.put(JSONObject().put("role","tool").put("tool_call_id",call.optString("id")).put("content",result.toString().take(12000)))
         }
         body.put("messages",messages)
@@ -376,10 +373,10 @@ private fun JarvisEleven(){
   if(mcpPage)AlertDialog(onDismissRequest={mcpPage=false},title={Text("MCP SERVER MANAGER",color=Cyan)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
    OutlinedTextField(mcpEndpoint,{mcpEndpoint=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Remote MCP Streamable HTTP URL")})
    OutlinedTextField(mcpToken,{mcpToken=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Bearer token (optional)")},visualTransformation=PasswordVisualTransformation())
-   Button(onClick={Vault.save(context,"mcp_endpoint",mcpEndpoint.trim());Vault.save(context,"mcp_token",mcpToken);scope.launch{working=true;status="CONNECTING TO MCP";try{val connected=McpClient(mcpEndpoint.trim(),mcpToken);mcpTools=withContext(Dispatchers.IO){connected.connectAndListTools()};mcpClient=connected;status="MCP CONNECTED — "+mcpTools.size+" TOOLS"}catch(e:Exception){status="MCP ERROR: "+(e.message?: "Connection failed")};finally{working=false}}}){Text("CONNECT / DISCOVER")}
+   Button(onClick={Vault.save(context,"mcp_endpoint",mcpEndpoint.trim());Vault.save(context,"mcp_token",mcpToken);scope.launch{working=true;status="CONNECTING TO MCP";try{val connected=McpClient(mcpEndpoint.trim(),mcpToken);mcpTools=withContext(Dispatchers.IO){connected.connectAndListTools()};mcpClient=connected;status="MCP CONNECTED — "+mcpTools.size+" TOOLS"}catch(e:Exception){status="MCP ERROR: "+(e.message?: "Connection failed")}finally{working=false}}}){Text("CONNECT / DISCOVER")}
    Text("DISCOVERED TOOLS: "+mcpTools.size,color=Cyan,fontSize=11.sp)
    mcpTools.take(30).forEach{tool->TextButton(onClick={mcpToolName=tool.name}){Text(tool.name,color=if(mcpToolName==tool.name)Cyan else White)}}
-   if(mcpToolName.isNotBlank()){Text("Selected: "+mcpToolName,color=Muted,fontSize=10.sp);OutlinedTextField(mcpArgs,{mcpArgs=it},modifier=Modifier.fillMaxWidth(),label={Text("Tool arguments (JSON)")},minLines=2);Button(onClick={scope.launch{working=true;status="CALLING MCP TOOL";try{val result=withContext(Dispatchers.IO){(mcpClient?:McpClient(mcpEndpoint.trim(),mcpToken)).callTool(mcpToolName,JSONObject(mcpArgs))};messages=messages+ChatMessage("assistant","MCP TOOL: "+mcpToolName+"\n"+result.toString(2));Memory.save(context,messages);status="MCP TOOL FINISHED"}catch(e:Exception){status="MCP TOOL ERROR: "+(e.message?: "Failed")};finally{working=false}}}){Text("RUN TOOL")}}
+   if(mcpToolName.isNotBlank()){Text("Selected: "+mcpToolName,color=Muted,fontSize=10.sp);OutlinedTextField(mcpArgs,{mcpArgs=it},modifier=Modifier.fillMaxWidth(),label={Text("Tool arguments (JSON)")},minLines=2);Button(onClick={scope.launch{working=true;status="CALLING MCP TOOL";try{val result=withContext(Dispatchers.IO){(mcpClient?:McpClient(mcpEndpoint.trim(),mcpToken)).callTool(mcpToolName,JSONObject(mcpArgs))};messages=messages+ChatMessage("assistant","MCP TOOL: "+mcpToolName+"\n"+result.toString(2));Memory.save(context,messages);status="MCP TOOL FINISHED"}catch(e:Exception){status="MCP TOOL ERROR: "+(e.message?: "Failed")}finally{working=false}}}){Text("RUN TOOL")}}
   }},confirmButton={TextButton(onClick={mcpPage=false}){Text("CLOSE",color=Cyan)}},containerColor=Panel)
   if(settings)AlertDialog(onDismissRequest={if(gemKey.isNotBlank()||orKey.isNotBlank())settings=false},title={Text("SYSTEM CONFIGURATION",color=Cyan)},
    text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("AI PROVIDER",color=Muted,fontSize=10.sp);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(dProvider=="Gemini",{dProvider="Gemini"},label={Text("Gemini")});FilterChip(dProvider=="OpenRouter",{dProvider="OpenRouter"},label={Text("OpenRouter")})}
