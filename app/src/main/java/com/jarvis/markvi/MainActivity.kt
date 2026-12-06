@@ -376,7 +376,7 @@ private fun JarvisEleven(sharedText:String="",sharedFile:Attachment?=null){
  var working by remember{mutableStateOf(false)}
  var status by remember{mutableStateOf("SYSTEM ONLINE")}
  var files by remember{mutableStateOf(listOfNotNull(sharedFile))}
- var lightMode by remember{mutableStateOf(context.getSharedPreferences("jarvis_vii_memory",0).getBoolean("light_mode",false))}
+ var lightMode by remember{mutableStateOf(context.getSharedPreferences("jarvis_vii_memory",0).getBoolean("light_mode",false))}\n var voiceReplies by remember{mutableStateOf(context.getSharedPreferences("jarvis_vii_memory",0).getBoolean("voice_replies",false))}
  var whatsappPage by remember{mutableStateOf(false)}
  var whatsappDraft by remember{mutableStateOf("")}
  var pageStudio by remember{mutableStateOf(false)}
@@ -399,7 +399,7 @@ private fun JarvisEleven(sharedText:String="",sharedFile:Attachment?=null){
  var dGemModel by remember{mutableStateOf(gemModel)}
  var dOrModel by remember{mutableStateOf(orModel)}
  var tts by remember{mutableStateOf<android.speech.tts.TextToSpeech?>(null)}
- DisposableEffect(Unit){tts=android.speech.tts.TextToSpeech(context){if(it==android.speech.tts.TextToSpeech.SUCCESS)tts?.language=java.util.Locale.UK};onDispose{tts?.shutdown()}}
+ DisposableEffect(Unit){tts=android.speech.tts.TextToSpeech(context){if(it==android.speech.tts.TextToSpeech.SUCCESS)tts?.language=java.util.Locale.getDefault()};onDispose{tts?.shutdown()}}
  val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri:Uri?->if(uri!=null)scope.launch{try{
   val f=withContext(Dispatchers.IO){val cr=context.contentResolver;val mime=cr.getType(uri)?:"application/octet-stream";val name=cr.query(uri,null,null,null,null)?.use{c->val i=c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(i>=0&&c.moveToFirst())c.getString(i) else "attachment"}?:"attachment";val b=cr.openInputStream(uri)?.use{it.readBytes()}?:byteArrayOf();require(b.size<=12*1024*1024){"Maximum file size is 12 MB"};if(mime.startsWith("image/"))Attachment(name,mime,Base64.encodeToString(b,Base64.NO_WRAP)) else {val ok=mime.startsWith("text/")||listOf(".md",".json",".csv",".xml",".kt",".py").any{name.endsWith(it,true)};Attachment(name,mime,text=if(ok)String(b,StandardCharsets.UTF_8).take(100000) else "Text extraction for this format is not available in this build.")}}
   files=files+f;status="ATTACHMENT READY"
@@ -452,7 +452,7 @@ private fun JarvisEleven(sharedText:String="",sharedFile:Attachment?=null){
     messages=messages+ChatMessage("assistant","IMAGE GENERATED",imageData);Memory.save(context,messages);ChatArchive.save(context,activeChatId,messages);status="IMAGE GENERATED"
    }else{
     val answer=withContext(Dispatchers.IO){if(mcpClient!=null&&mcpTools.isNotEmpty()){if(provider=="Gemini")geminiWithMcp(gemKey,gemModel,old,fs,actual,mcpTools,mcpClient!!) else openrouterWithMcp(orKey,orModel,old,fs,actual,mcpTools,mcpClient!!)}else if(provider=="Gemini")gemini(gemKey,gemModel,old,fs,actual) else openrouter(orKey,orModel,old,fs,actual)}
-    messages=messages+ChatMessage("assistant",answer);Memory.save(context,messages);ChatArchive.save(context,activeChatId,messages);status="RESPONSE RECEIVED";Unit
+    messages=messages+ChatMessage("assistant",answer);Memory.save(context,messages);ChatArchive.save(context,activeChatId,messages);status="RESPONSE RECEIVED";if(voiceReplies)tts?.speak(answer.take(3000),android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"jarvis-reply")
    }
   }catch(e:Exception){messages=messages+ChatMessage("assistant","Request failed: "+(e.message?:"Unknown error"));Memory.save(context,messages);ChatArchive.save(context,activeChatId,messages);status="REQUEST FAILED"}finally{working=false}}
  }
@@ -502,7 +502,7 @@ private fun JarvisEleven(sharedText:String="",sharedFile:Attachment?=null){
    text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("AI PROVIDER",color=Muted,fontSize=10.sp);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(dProvider=="Gemini",{dProvider="Gemini"},label={Text("Gemini")});FilterChip(dProvider=="OpenRouter",{dProvider="OpenRouter"},label={Text("OpenRouter")})}
     if(dProvider=="Gemini"){OutlinedTextField(dGem,{dGem=it},label={Text("Gemini API key")},visualTransformation=PasswordVisualTransformation(),singleLine=true);OutlinedTextField(dGemModel,{dGemModel=it},label={Text("Gemini model ID")},singleLine=true);Text("Default: gemini-4-hydrogen • Google Search grounding",color=Muted,fontSize=10.sp)}
     else{OutlinedTextField(dOr,{dOr=it},label={Text("OpenRouter API key")},visualTransformation=PasswordVisualTransformation(),singleLine=true);OutlinedTextField(dOrModel,{dOrModel=it},label={Text("OpenRouter model ID")},singleLine=true);Text("Requests web search plugin where supported.",color=Muted,fontSize=10.sp)}
-    Text("API keys are encrypted on this device.",color=Color(0xFF69E6B1),fontSize=10.sp)}},
+    Row(verticalAlignment=Alignment.CenterVertically){Text("VOICE REPLIES",color=Muted,fontSize=11.sp);Spacer(Modifier.weight(1f));Switch(checked=voiceReplies,onCheckedChange={voiceReplies=it;context.getSharedPreferences("jarvis_vii_memory",0).edit().putBoolean("voice_replies",it).apply()})};Text("Voice replies are off by default. The device speech engine and voice settings are used.",color=Muted,fontSize=10.sp);Text("API keys are encrypted on this device.",color=Color(0xFF69E6B1),fontSize=10.sp)}},
    confirmButton={TextButton(onClick={if(dGem.isNotBlank()){gemKey=dGem.trim();Vault.save(context,"gemini_key",gemKey)};if(dOr.isNotBlank()){orKey=dOr.trim();Vault.save(context,"openrouter_key",orKey)};provider=dProvider;gemModel=dGemModel.trim().ifBlank{"gemini-4-hydrogen"};orModel=dOrModel.trim().ifBlank{"openai/gpt-4o-mini"};Vault.save(context,"provider",provider);Vault.save(context,"gemini_model",gemModel);Vault.save(context,"openrouter_model",orModel);settings=false}){Text("SAVE SETTINGS",color=Cyan)}},
    dismissButton={if(gemKey.isNotBlank()||orKey.isNotBlank())TextButton(onClick={settings=false}){Text("CANCEL")}},containerColor=Panel)
  }
