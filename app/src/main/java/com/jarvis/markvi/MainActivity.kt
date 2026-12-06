@@ -356,6 +356,8 @@ private fun openrouterWithMcp(key:String,model:String,hist:List<ChatMessage>,fil
 @Composable
 private fun JarvisEleven(sharedText:String="",sharedFile:Attachment?=null){
  val context=LocalContext.current;val scope=rememberCoroutineScope()
+ var lightMode by remember{mutableStateOf(context.getSharedPreferences("jarvis_vii_memory",0).getBoolean("light_mode",false))}
+ var voiceReplies by remember{mutableStateOf(context.getSharedPreferences("jarvis_vii_memory",0).getBoolean("voice_replies",false))}
  val Ink=if(lightMode)Color(0xFFF4F7FB) else Color(0xFF070B13)
  val Panel=if(lightMode)Color(0xFFFFFFFF) else Color(0xFF101A29)
  val Panel2=if(lightMode)Color(0xFFE6EDF5) else Color(0xFF17263A)
@@ -376,7 +378,6 @@ private fun JarvisEleven(sharedText:String="",sharedFile:Attachment?=null){
  var working by remember{mutableStateOf(false)}
  var status by remember{mutableStateOf("SYSTEM ONLINE")}
  var files by remember{mutableStateOf(listOfNotNull(sharedFile))}
- var lightMode by remember{mutableStateOf(context.getSharedPreferences("jarvis_vii_memory",0).getBoolean("light_mode",false))}\n var voiceReplies by remember{mutableStateOf(context.getSharedPreferences("jarvis_vii_memory",0).getBoolean("voice_replies",false))}
  var whatsappPage by remember{mutableStateOf(false)}
  var whatsappDraft by remember{mutableStateOf("")}
  var pageStudio by remember{mutableStateOf(false)}
