@@ -1,6 +1,7 @@
 package com.jarvis.markvi
 
 import android.Manifest
+import android.location.LocationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -78,6 +79,19 @@ private object Memory{
  fun load(c:android.content.Context):MutableList<ChatMessage>{val raw=c.getSharedPreferences("jarvis_vii_memory",0).getString("history","[]")?:"[]";return try{val a=JSONArray(raw);MutableList(a.length()){i->ChatMessage(a.getJSONObject(i).getString("role"),a.getJSONObject(i).getString("content"))}}catch(_:Exception){mutableListOf()}}
  fun save(c:android.content.Context,m:List<ChatMessage>){val a=JSONArray();m.takeLast(80).forEach{a.put(JSONObject().put("role",it.role).put("content",it.content))};c.getSharedPreferences("jarvis_vii_memory",0).edit().putString("history",a.toString()).apply()}
 }
+
+private fun get(url:String):String {
+ val c=(URL(url).openConnection() as HttpURLConnection).apply{requestMethod="GET";connectTimeout=15000;readTimeout=20000}
+ return try{val r=(if(c.responseCode in 200..299)c.inputStream else c.errorStream).bufferedReader().use{it.readText()};if(c.responseCode !in 200..299)error("HTTP "+c.responseCode);r}finally{c.disconnect()}
+}
+private fun weatherFor(c:android.content.Context):String {
+ val lm=c.getSystemService(android.content.Context.LOCATION_SERVICE) as LocationManager
+ val loc=try{lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)?:lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)}catch(e:SecurityException){null}
+ val l=loc?:error("Location is not available yet. Turn on Location and try again.")
+ val raw=get("https://api.open-meteo.com/v1/forecast?latitude="+l.latitude+"&longitude="+l.longitude+"&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&timezone=auto")
+ val root=JSONObject(raw);val current=root.getJSONObject("current");val units=root.getJSONObject("current_units")
+ return "LOCAL WEATHER\n"+current.optString("time")+"\nTemperature: "+current.optDouble("temperature_2m")+" "+units.optString("temperature_2m")+"\nFeels like: "+current.optDouble("apparent_temperature")+" "+units.optString("apparent_temperature")+"\nHumidity: "+current.optInt("relative_humidity_2m")+"%\nWind: "+current.optDouble("wind_speed_10m")+" "+units.optString("wind_speed_10m")+"\nPrecipitation: "+current.optDouble("precipitation")+" "+units.optString("precipitation")+"\nWeather code: "+current.optInt("weather_code")
+}
 private fun post(url:String,headers:Map<String,String>,body:JSONObject):String{
  val c=(URL(url).openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=25000;readTimeout=120000;doOutput=true;setRequestProperty("Content-Type","application/json");headers.forEach{(k,v)->setRequestProperty(k,v)}}
  return try{c.outputStream.use{it.write(body.toString().toByteArray(StandardCharsets.UTF_8))};val s=if(c.responseCode in 200..299)c.inputStream else c.errorStream;val r=s.bufferedReader().use{it.readText()};if(c.responseCode !in 200..299)error("HTTP "+c.responseCode+": "+r.take(400));r}finally{c.disconnect()}
@@ -143,6 +157,27 @@ private fun JarvisEleven(){
   files=files+f;status="ATTACHMENT READY"
  }catch(e:Exception){status=e.message?:"FILE ERROR"}}}
  val speech=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){r->val said=r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull();if(!said.isNullOrBlank())prompt=(prompt+" "+said).trim()}
+
+ var newsStarted by remember{mutableStateOf(false)}
+ val locationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){result->
+  if(result.values.any{it})scope.launch{working=true;status="GETTING LOCAL WEATHER";try{val report=withContext(Dispatchers.IO){weatherFor(context)};messages=messages+ChatMessage("assistant",report);Memory.save(context,messages);status="WEATHER UPDATED"}catch(e:Exception){status=e.message?: "WEATHER UNAVAILABLE";messages=messages+ChatMessage("assistant","Weather unavailable: "+status);Memory.save(context,messages)}finally{working=false}}else status="LOCATION PERMISSION DENIED"
+ }
+ LaunchedEffect(gemKey,orKey,provider){
+  if(!newsStarted && (gemKey.isNotBlank()||orKey.isNotBlank())){
+   val today=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).format(java.util.Date())
+   val prefs=context.getSharedPreferences("jarvis_vii_memory",0)
+   if(prefs.getString("news_date","")!=today){
+    newsStarted=true;working=true;status="FETCHING DAILY INTELLIGENCE BRIEF"
+    try{
+     val q="Give me a concise, up-to-date news briefing with verified web sources. Cover important developments in (1) programming and software engineering, (2) football/soccer, and (3) video games. Separate sections, include dates, avoid rumors, and cite source URLs. If live search is unavailable, say so."
+     val report=withContext(Dispatchers.IO){if(provider=="Gemini"&&gemKey.isNotBlank())gemini(gemKey,gemModel,emptyList(),emptyList(),q) else if(orKey.isNotBlank())openrouter(orKey,orModel,emptyList(),emptyList(),q) else ""}
+     if(report.isNotBlank()){messages=messages+ChatMessage("assistant","DAILY INTELLIGENCE BRIEF\n"+report);Memory.save(context,messages);prefs.edit().putString("news_date",today).apply()}
+     status="DAILY BRIEF READY"
+    }catch(e:Exception){status="DAILY BRIEF FAILED"}finally{working=false}
+   }else newsStarted=true
+  }
+ }
+
  val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){ok->if(ok){val i=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply{putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);putExtra(RecognizerIntent.EXTRA_LANGUAGE,"ar-EG")};speech.launch(i)}}
  fun send(){
   val q=prompt.trim();if((q.isBlank()&&files.isEmpty())||working)return
@@ -165,7 +200,7 @@ private fun JarvisEleven(){
     }
     Text(status,color=Muted,fontSize=9.sp,letterSpacing=1.1.sp,modifier=Modifier.padding(start=10.dp,top=4.dp))
    }}){pad->Column(Modifier.fillMaxSize().padding(pad)){
-    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){OutlinedButton(onClick={val now=java.time.ZonedDateTime.now();val stamp=now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, dd MMM yyyy • HH:mm:ss z"));messages=messages+ChatMessage("assistant","LOCAL DEVICE TIME\n"+stamp);Memory.save(context,messages)},modifier=Modifier.weight(1f)){Text("LOCAL TIME",fontSize=10.sp)};OutlinedButton(onClick={pageStudio=true},modifier=Modifier.weight(1f)){Text("PAGE STUDIO",fontSize=10.sp)}}
+    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){OutlinedButton(onClick={val now=java.time.ZonedDateTime.now();val stamp=now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, dd MMM yyyy • HH:mm:ss z"));messages=messages+ChatMessage("assistant","LOCAL DEVICE TIME\n"+stamp);Memory.save(context,messages)},modifier=Modifier.weight(1f)){Text("TIME",fontSize=9.sp)};OutlinedButton(onClick={if(ContextCompat.checkSelfPermission(context,Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED||ContextCompat.checkSelfPermission(context,Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED){scope.launch{working=true;status="GETTING LOCAL WEATHER";try{val report=withContext(Dispatchers.IO){weatherFor(context)};messages=messages+ChatMessage("assistant",report);Memory.save(context,messages);status="WEATHER UPDATED"}catch(e:Exception){status=e.message?: "WEATHER UNAVAILABLE"}finally{working=false}}}else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION))},modifier=Modifier.weight(1f)){Text("WEATHER",fontSize=9.sp)};OutlinedButton(onClick={pageStudio=true},modifier=Modifier.weight(1f)){Text("PAGE STUDIO",fontSize=9.sp)}}
     Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(7.dp).background(if(working)Color(0xFFFFC45C) else Color(0xFF69E6B1),CircleShape));Spacer(Modifier.width(7.dp));Text(if(working)"JARVIS IS THINKING" else "READY",color=Muted,fontSize=10.sp);Spacer(Modifier.weight(1f));Text(if(provider=="Gemini")gemModel else orModel,color=Cyan,fontSize=9.sp,maxLines=1)}
     if(messages.isEmpty())Column(Modifier.fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){Box(Modifier.size(145.dp).background(Panel,CircleShape),contentAlignment=Alignment.Center){Text("J",color=Cyan,fontSize=78.sp,fontWeight=FontWeight.Light)};Spacer(Modifier.height(20.dp));Text("SYSTEM ONLINE",color=Cyan,fontSize=12.sp,letterSpacing=3.sp);Text("How can I assist you today?",color=Muted,modifier=Modifier.padding(top=8.dp))}
     else LazyColumn(Modifier.fillMaxSize().padding(horizontal=12.dp),contentPadding=PaddingValues(vertical=10.dp)){items(messages){m->val user=m.role=="user";Column(Modifier.fillMaxWidth().padding(vertical=6.dp),horizontalAlignment=if(user)Alignment.End else Alignment.Start){Text(if(user)"YOU" else "J.A.R.V.I.S.",color=Cyan,fontSize=9.sp,letterSpacing=1.2.sp,modifier=Modifier.padding(8.dp));Surface(color=if(user)Panel2 else Panel,shape=RoundedCornerShape(15.dp),modifier=Modifier.fillMaxWidth(.92f)){Text(m.content,color=White,fontSize=14.sp,lineHeight=21.sp,modifier=Modifier.padding(13.dp))}}};if(working)item{LinearProgressIndicator(Modifier.fillMaxWidth(),color=Cyan,trackColor=Panel2)}}
