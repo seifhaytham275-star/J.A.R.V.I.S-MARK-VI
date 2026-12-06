@@ -182,6 +182,9 @@ private fun JarvisEleven(){
  var status by remember{mutableStateOf("SYSTEM ONLINE")}
  var files by remember{mutableStateOf(listOf<Attachment>())}
  var pageStudio by remember{mutableStateOf(false)}
+ var searchPage by remember{mutableStateOf(false)}
+ var searchQuery by remember{mutableStateOf("")}
+ var searchUrl by remember{mutableStateOf("https://duckduckgo.com/html/")}
  var pageHtml by remember{mutableStateOf("""<!doctype html>
 <html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font-family:Arial;background:#07111f;color:#eaf7ff;padding:24px}button{background:#65e5ff;border:0;padding:12px 18px;border-radius:10px}</style></head><body><h1>My interactive page</h1><p>Edit this HTML, CSS and JavaScript.</p><button onclick="document.querySelector('p').textContent='It works!'">Test interaction</button></body></html>""")}
  var dProvider by remember{mutableStateOf(provider)}
