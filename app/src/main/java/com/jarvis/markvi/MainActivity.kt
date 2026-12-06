@@ -7,6 +7,9 @@ import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.util.Base64
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -56,7 +59,7 @@ private val Cyan=Color(0xFF65E5FF)
 private val Muted=Color(0xFF8FA7BD)
 private val White=Color(0xFFEAF7FF)
 
-class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{JarvisSeven()}}}
+class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{JarvisEight()}}}
 data class ChatMessage(val role:String,val content:String)
 data class Attachment(val name:String,val mime:String,val base64:String="",val text:String="")
 
@@ -89,7 +92,11 @@ private fun gemini(key:String,model:String,hist:List<ChatMessage>,files:List<Att
  val res=JSONObject(post("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",mapOf("x-goog-api-key" to key),body))
  val candidates=res.optJSONArray("candidates")?:error(res.optJSONObject("error")?.optString("message")?:"Gemini returned no candidates")
  val p=candidates.getJSONObject(0).getJSONObject("content").getJSONArray("parts")
- return (0 until p.length()).mapNotNull{p.optJSONObject(it)?.optString("text")?.takeIf{t->t.isNotBlank()}}.joinToString("\n")
+ val answer=(0 until p.length()).mapNotNull{p.optJSONObject(it)?.optString("text")?.takeIf{t->t.isNotBlank()}}.joinToString("\n")
+ val meta=candidates.getJSONObject(0).optJSONObject("groundingMetadata")
+ val chunks=meta?.optJSONArray("groundingChunks")
+ val sources=(0 until (chunks?.length()?:0)).mapNotNull{i->chunks?.optJSONObject(i)?.optJSONObject("web")?.let{w->val title=w.optString("title");val uri=w.optString("uri");if(uri.startsWith("http"))"• "+title+" — "+uri else null}}
+ return answer+(if(sources.isNotEmpty())"\n\nSOURCES\n"+sources.distinct().joinToString("\n") else "")
 }
 private fun openrouter(key:String,model:String,hist:List<ChatMessage>,files:List<Attachment>,prompt:String):String{
  val msgs=JSONArray().put(JSONObject().put("role","system").put("content","You are J.A.R.V.I.S. MARK VII. Be accurate and transparent."))
@@ -99,12 +106,16 @@ private fun openrouter(key:String,model:String,hist:List<ChatMessage>,files:List
  msgs.put(JSONObject().put("role","user").put("content",parts))
  val body=JSONObject().put("model",model).put("messages",msgs).put("temperature",0.65).put("plugins",JSONArray().put(JSONObject().put("id","web")))
  val res=JSONObject(post("https://openrouter.ai/api/v1/chat/completions",mapOf("Authorization" to "Bearer "+key,"HTTP-Referer" to "https://github.com/seifhaytham275-star/J.A.R.V.I.S-MARK-VI","X-Title" to "JARVIS MARK VII"),body))
- return res.getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content")
+ val msg=res.getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+ val answer=msg.optString("content")
+ val annotations=msg.optJSONArray("annotations")
+ val sources=(0 until (annotations?.length()?:0)).mapNotNull{i->annotations?.optJSONObject(i)?.optJSONObject("url_citation")?.let{u->val url=u.optString("url");if(url.startsWith("http"))"• "+u.optString("title",url)+" — "+url else null}}
+ return answer+(if(sources.isNotEmpty())"\n\nSOURCES\n"+sources.distinct().joinToString("\n") else "")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun JarvisSeven(){
+private fun JarvisEight(){
  val context=LocalContext.current;val scope=rememberCoroutineScope()
  var messages by remember{mutableStateOf(Memory.load(context))}
  var prompt by remember{mutableStateOf("")}
@@ -117,6 +128,9 @@ private fun JarvisSeven(){
  var working by remember{mutableStateOf(false)}
  var status by remember{mutableStateOf("SYSTEM ONLINE")}
  var files by remember{mutableStateOf(listOf<Attachment>())}
+ var pageStudio by remember{mutableStateOf(false)}
+ var pageHtml by remember{mutableStateOf("""<!doctype html>
+<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font-family:Arial;background:#07111f;color:#eaf7ff;padding:24px}button{background:#65e5ff;border:0;padding:12px 18px;border-radius:10px}</style></head><body><h1>My interactive page</h1><p>Edit this HTML, CSS and JavaScript.</p><button onclick="document.querySelector('p').textContent='It works!'">Test interaction</button></body></html>""")}
  var dProvider by remember{mutableStateOf(provider)}
  var dGem by remember{mutableStateOf(gemKey)}
  var dOr by remember{mutableStateOf(orKey)}
@@ -139,7 +153,8 @@ private fun JarvisSeven(){
   scope.launch{try{val answer=withContext(Dispatchers.IO){if(provider=="Gemini")gemini(gemKey,gemModel,old,fs,actual) else openrouter(orKey,orModel,old,fs,actual)};messages=messages+ChatMessage("assistant",answer);Memory.save(context,messages);status="RESPONSE RECEIVED";tts?.speak(answer.take(3000),android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"jarvis-reply")}catch(e:Exception){messages=messages+ChatMessage("assistant","Request failed: "+(e.message?:"Unknown error"));Memory.save(context,messages);status="REQUEST FAILED"}finally{working=false}}
  }
  MaterialTheme(colorScheme=darkColorScheme(primary=Cyan,background=Ink,surface=Panel,onSurface=White)){
-  Scaffold(containerColor=Ink,topBar={TopAppBar(title={Column{Text("J.A.R.V.I.S.",color=Cyan,fontSize=22.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp);Text("MARK VII / PERSONAL INTELLIGENCE",color=Muted,fontSize=9.sp,letterSpacing=1.2.sp)}},actions={IconButton(onClick={dProvider=provider;dGem=gemKey;dOr=orKey;dGemModel=gemModel;dOrModel=orModel;settings=true}){Icon(Icons.Default.Settings,"Settings",tint=Cyan)}},colors=TopAppBarDefaults.topAppBarColors(containerColor=Ink))},
+  if(pageStudio)AlertDialog(onDismissRequest={pageStudio=false},title={Text("INTERACTIVE PAGE STUDIO",color=Cyan)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Write HTML, CSS and JavaScript. Preview runs locally inside this app.",color=Muted,fontSize=11.sp);OutlinedTextField(pageHtml,{pageHtml=it},modifier=Modifier.fillMaxWidth().height(170.dp),label={Text("HTML / CSS / JS")},minLines=5,maxLines=8);Text("LIVE PREVIEW",color=Cyan,fontSize=10.sp);AndroidView(factory={ctx->WebView(ctx).apply{settings.javaScriptEnabled=true;settings.domStorageEnabled=false;webViewClient=WebViewClient();loadDataWithBaseURL("https://localhost/",pageHtml,"text/html","UTF-8",null)}},update={it.loadDataWithBaseURL("https://localhost/",pageHtml,"text/html","UTF-8",null)},modifier=Modifier.fillMaxWidth().height(220.dp))}},confirmButton={TextButton(onClick={pageStudio=false}){Text("DONE",color=Cyan)}},containerColor=Panel)
+  Scaffold(containerColor=Ink,topBar={TopAppBar(title={Column{Text("J.A.R.V.I.S.",color=Cyan,fontSize=22.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp);Text("MARK VIII / PERSONAL INTELLIGENCE",color=Muted,fontSize=9.sp,letterSpacing=1.2.sp)}},actions={IconButton(onClick={dProvider=provider;dGem=gemKey;dOr=orKey;dGemModel=gemModel;dOrModel=orModel;settings=true}){Icon(Icons.Default.Settings,"Settings",tint=Cyan)}},colors=TopAppBarDefaults.topAppBarColors(containerColor=Ink))},
    bottomBar={Column(Modifier.fillMaxWidth().background(Ink).navigationBarsPadding().padding(10.dp)){
     if(files.isNotEmpty())Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){files.forEach{AssistChip(onClick={files=files-it},label={Text("× "+it.name.take(15))})}}
     Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(22.dp)).padding(6.dp),verticalAlignment=Alignment.CenterVertically){
@@ -150,6 +165,7 @@ private fun JarvisSeven(){
     }
     Text(status,color=Muted,fontSize=9.sp,letterSpacing=1.1.sp,modifier=Modifier.padding(start=10.dp,top=4.dp))
    }}){pad->Column(Modifier.fillMaxSize().padding(pad)){
+    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){OutlinedButton(onClick={val now=java.time.ZonedDateTime.now();val stamp=now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, dd MMM yyyy • HH:mm:ss z"));messages=messages+ChatMessage("assistant","LOCAL DEVICE TIME\n"+stamp);Memory.save(context,messages)},modifier=Modifier.weight(1f)){Text("LOCAL TIME",fontSize=10.sp)};OutlinedButton(onClick={pageStudio=true},modifier=Modifier.weight(1f)){Text("PAGE STUDIO",fontSize=10.sp)}}
     Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(7.dp).background(if(working)Color(0xFFFFC45C) else Color(0xFF69E6B1),CircleShape));Spacer(Modifier.width(7.dp));Text(if(working)"JARVIS IS THINKING" else "READY",color=Muted,fontSize=10.sp);Spacer(Modifier.weight(1f));Text(if(provider=="Gemini")gemModel else orModel,color=Cyan,fontSize=9.sp,maxLines=1)}
     if(messages.isEmpty())Column(Modifier.fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){Box(Modifier.size(145.dp).background(Panel,CircleShape),contentAlignment=Alignment.Center){Text("J",color=Cyan,fontSize=78.sp,fontWeight=FontWeight.Light)};Spacer(Modifier.height(20.dp));Text("SYSTEM ONLINE",color=Cyan,fontSize=12.sp,letterSpacing=3.sp);Text("How can I assist you today?",color=Muted,modifier=Modifier.padding(top=8.dp))}
     else LazyColumn(Modifier.fillMaxSize().padding(horizontal=12.dp),contentPadding=PaddingValues(vertical=10.dp)){items(messages){m->val user=m.role=="user";Column(Modifier.fillMaxWidth().padding(vertical=6.dp),horizontalAlignment=if(user)Alignment.End else Alignment.Start){Text(if(user)"YOU" else "J.A.R.V.I.S.",color=Cyan,fontSize=9.sp,letterSpacing=1.2.sp,modifier=Modifier.padding(8.dp));Surface(color=if(user)Panel2 else Panel,shape=RoundedCornerShape(15.dp),modifier=Modifier.fillMaxWidth(.92f)){Text(m.content,color=White,fontSize=14.sp,lineHeight=21.sp,modifier=Modifier.padding(13.dp))}}};if(working)item{LinearProgressIndicator(Modifier.fillMaxWidth(),color=Cyan,trackColor=Panel2)}}
