@@ -284,14 +284,10 @@ private fun JarvisApp() {
                             mcpResult = "Connecting…"
                             try {
                                 val result = withContext(Dispatchers.IO) {
-                                    val init = JSONObject().put("jsonrpc", "2.0").put("id", 1)
-                                        .put("method", "initialize")
-                                        .put("params", JSONObject().put("protocolVersion", "2024-11-05")
-                                            .put("capabilities", JSONObject()).put("clientInfo", JSONObject().put("name", "JARVIS MARK VI Android").put("version", "6.0.0")))
-                                    val initialized = postJson(mcpUrl.trim(), mapOf("Accept" to "application/json, text/event-stream"), init)
-                                    val list = JSONObject().put("jsonrpc", "2.0").put("id", 2).put("method", "tools/list").put("params", JSONObject())
-                                    val tools = postJson(mcpUrl.trim(), mapOf("Accept" to "application/json, text/event-stream"), list)
-                                    "MCP endpoint responded. Tools response: " + tools.take(1200)
+                                    val tools = McpClient(mcpUrl.trim()).connectAndListTools()
+                                    if (tools.isEmpty()) "Connected successfully. This server currently exposes no tools."
+                                    else "Connected successfully. Discovered ${tools.size} tools:\\n" +
+                                        tools.take(30).joinToString("\\n") { "• ${it.name}: ${it.description.take(100)}" }
                                 }
                                 mcpResult = result
                             } catch (e: Exception) { mcpResult = "MCP connection failed: ${e.message}" }
