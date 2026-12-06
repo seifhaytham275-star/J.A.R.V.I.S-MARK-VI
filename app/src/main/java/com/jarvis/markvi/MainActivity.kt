@@ -2,6 +2,7 @@ package com.jarvis.markvi
 
 import android.Manifest
 import android.location.LocationManager
+import android.graphics.BitmapFactory
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -32,6 +33,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -61,7 +64,7 @@ private val Muted=Color(0xFF8FA7BD)
 private val White=Color(0xFFEAF7FF)
 
 class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{JarvisEleven()}}}
-data class ChatMessage(val role:String,val content:String)
+data class ChatMessage(val role:String,val content:String,val imageData:String="")
 data class Attachment(val name:String,val mime:String,val base64:String="",val text:String="")
 
 private object Vault{
@@ -76,8 +79,8 @@ private object Vault{
  fun read(c:android.content.Context,n:String):String{val raw=c.getSharedPreferences("jarvis_vii_vault",0).getString(n,null)?:return "";return try{val b=Base64.decode(raw,Base64.NO_WRAP);val x=Cipher.getInstance("AES/GCM/NoPadding");x.init(Cipher.DECRYPT_MODE,key("jarvis_vii_"+n),GCMParameterSpec(128,b.copyOfRange(0,12)));String(x.doFinal(b.copyOfRange(12,b.size)),StandardCharsets.UTF_8)}catch(_:Exception){""}}
 }
 private object Memory{
- fun load(c:android.content.Context):MutableList<ChatMessage>{val raw=c.getSharedPreferences("jarvis_vii_memory",0).getString("history","[]")?:"[]";return try{val a=JSONArray(raw);MutableList(a.length()){i->ChatMessage(a.getJSONObject(i).getString("role"),a.getJSONObject(i).getString("content"))}}catch(_:Exception){mutableListOf()}}
- fun save(c:android.content.Context,m:List<ChatMessage>){val a=JSONArray();m.takeLast(80).forEach{a.put(JSONObject().put("role",it.role).put("content",it.content))};c.getSharedPreferences("jarvis_vii_memory",0).edit().putString("history",a.toString()).apply()}
+ fun load(c:android.content.Context):MutableList<ChatMessage>{val raw=c.getSharedPreferences("jarvis_vii_memory",0).getString("history","[]")?:"[]";return try{val a=JSONArray(raw);MutableList(a.length()){i->ChatMessage(a.getJSONObject(i).getString("role"),a.getJSONObject(i).getString("content"),a.getJSONObject(i).optString("imageData"))}}catch(_:Exception){mutableListOf()}}
+ fun save(c:android.content.Context,m:List<ChatMessage>){val a=JSONArray();m.takeLast(80).forEach{a.put(JSONObject().put("role",it.role).put("content",it.content).put("imageData",it.imageData))};c.getSharedPreferences("jarvis_vii_memory",0).edit().putString("history",a.toString()).apply()}
 }
 
 private fun get(url:String):String {
@@ -95,6 +98,22 @@ private fun weatherFor(c:android.content.Context):String {
 private fun post(url:String,headers:Map<String,String>,body:JSONObject):String{
  val c=(URL(url).openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=25000;readTimeout=120000;doOutput=true;setRequestProperty("Content-Type","application/json");headers.forEach{(k,v)->setRequestProperty(k,v)}}
  return try{c.outputStream.use{it.write(body.toString().toByteArray(StandardCharsets.UTF_8))};val s=if(c.responseCode in 200..299)c.inputStream else c.errorStream;val r=s.bufferedReader().use{it.readText()};if(c.responseCode !in 200..299)error("HTTP "+c.responseCode+": "+r.take(400));r}finally{c.disconnect()}
+}
+
+private fun generateImage(key:String,prompt:String):String {
+ val body=JSONObject()
+  .put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",JSONArray().put(JSONObject().put("text",prompt)))))
+  .put("generationConfig",JSONObject().put("responseModalities",JSONArray().put("TEXT").put("IMAGE")).put("imageConfig",JSONObject().put("aspectRatio","1:1").put("imageSize","1K")))
+ val res=JSONObject(post("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent",mapOf("x-goog-api-key" to key),body))
+ val candidates=res.optJSONArray("candidates")?:error(res.optJSONObject("error")?.optString("message")?:"Image model returned no candidates")
+ val parts=candidates.getJSONObject(0).getJSONObject("content").getJSONArray("parts")
+ for(i in 0 until parts.length()){
+  val p=parts.optJSONObject(i)?:continue
+  val inline=p.optJSONObject("inlineData")?:p.optJSONObject("inline_data")
+  val data=inline?.optString("data")?:continue
+  if(data.isNotBlank())return data
+ }
+ error("Image model did not return an image. Check model access and API limits.")
 }
 private fun gemini(key:String,model:String,hist:List<ChatMessage>,files:List<Attachment>,prompt:String):String{
  val contents=JSONArray()
@@ -185,7 +204,16 @@ private fun JarvisEleven(){
   val old=messages.toList();val fs=files;val actual=if(q.isBlank())"Please analyse the attached file." else q
   prompt="";files=emptyList();working=true;status="PROCESSING"
   messages=messages+ChatMessage("user",actual+if(fs.isEmpty())"" else "\n["+fs.size+" attachment(s)]");Memory.save(context,messages)
-  scope.launch{try{val answer=withContext(Dispatchers.IO){if(provider=="Gemini")gemini(gemKey,gemModel,old,fs,actual) else openrouter(orKey,orModel,old,fs,actual)};messages=messages+ChatMessage("assistant",answer);Memory.save(context,messages);status="RESPONSE RECEIVED";tts?.speak(answer.take(3000),android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"jarvis-reply")}catch(e:Exception){messages=messages+ChatMessage("assistant","Request failed: "+(e.message?:"Unknown error"));Memory.save(context,messages);status="REQUEST FAILED"}finally{working=false}}
+  scope.launch{try{
+   if(actual.startsWith("/image ",true)){
+    require(provider=="Gemini"&&gemKey.isNotBlank()){"Image creation currently requires a Gemini API key."}
+    val imageData=withContext(Dispatchers.IO){generateImage(gemKey,actual.removePrefix("/image").trim())}
+    messages=messages+ChatMessage("assistant","IMAGE GENERATED",imageData);Memory.save(context,messages);status="IMAGE GENERATED"
+   }else{
+    val answer=withContext(Dispatchers.IO){if(provider=="Gemini")gemini(gemKey,gemModel,old,fs,actual) else openrouter(orKey,orModel,old,fs,actual)}
+    messages=messages+ChatMessage("assistant",answer);Memory.save(context,messages);status="RESPONSE RECEIVED";tts?.speak(answer.take(3000),android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"jarvis-reply")
+   }
+  }catch(e:Exception){messages=messages+ChatMessage("assistant","Request failed: "+(e.message?:"Unknown error"));Memory.save(context,messages);status="REQUEST FAILED"}finally{working=false}}
  }
  MaterialTheme(colorScheme=darkColorScheme(primary=Cyan,background=Ink,surface=Panel,onSurface=White)){
   if(pageStudio)AlertDialog(onDismissRequest={pageStudio=false},title={Text("INTERACTIVE PAGE STUDIO",color=Cyan)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Write HTML, CSS and JavaScript. Preview runs locally inside this app.",color=Muted,fontSize=11.sp);OutlinedTextField(pageHtml,{pageHtml=it},modifier=Modifier.fillMaxWidth().height(170.dp),label={Text("HTML / CSS / JS")},minLines=5,maxLines=8);Text("LIVE PREVIEW",color=Cyan,fontSize=10.sp);AndroidView(factory={ctx->WebView(ctx).apply{this.settings.javaScriptEnabled=true;this.settings.domStorageEnabled=false;webViewClient=WebViewClient();loadDataWithBaseURL("https://localhost/",pageHtml,"text/html","UTF-8",null)}},update={it.loadDataWithBaseURL("https://localhost/",pageHtml,"text/html","UTF-8",null)},modifier=Modifier.fillMaxWidth().height(220.dp))}},confirmButton={TextButton(onClick={pageStudio=false}){Text("DONE",color=Cyan)}},containerColor=Panel)
@@ -194,7 +222,7 @@ private fun JarvisEleven(){
     if(files.isNotEmpty())Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){files.forEach{AssistChip(onClick={files=files-it},label={Text("× "+it.name.take(15))})}}
     Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(22.dp)).padding(6.dp),verticalAlignment=Alignment.CenterVertically){
      IconButton(onClick={picker.launch(arrayOf("*/*"))}){Icon(Icons.Default.AttachFile,"Attach file",tint=Muted)}
-     BasicTextField(prompt,{prompt=it},Modifier.weight(1f).padding(8.dp),textStyle=androidx.compose.ui.text.TextStyle(color=White,fontSize=14.sp),decorationBox={inner->if(prompt.isEmpty())Text("Message JARVIS…",color=Muted);inner()})
+     BasicTextField(prompt,{prompt=it},Modifier.weight(1f).padding(8.dp),textStyle=androidx.compose.ui.text.TextStyle(color=White,fontSize=14.sp),decorationBox={inner->if(prompt.isEmpty())Text("Message or /image prompt…",color=Muted);inner()})
      IconButton(onClick={if(ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED){val i=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply{putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);putExtra(RecognizerIntent.EXTRA_LANGUAGE,"ar-EG")};speech.launch(i)}else permission.launch(Manifest.permission.RECORD_AUDIO)}){Icon(Icons.Default.Mic,"Voice input",tint=Cyan)}
      IconButton(onClick={send()},enabled=!working){Icon(Icons.Default.Send,"Send",tint=Cyan)}
     }
@@ -203,7 +231,7 @@ private fun JarvisEleven(){
     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){OutlinedButton(onClick={val now=java.time.ZonedDateTime.now();val stamp=now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, dd MMM yyyy • HH:mm:ss z"));messages=messages+ChatMessage("assistant","LOCAL DEVICE TIME\n"+stamp);Memory.save(context,messages)},modifier=Modifier.weight(1f)){Text("TIME",fontSize=9.sp)};OutlinedButton(onClick={if(ContextCompat.checkSelfPermission(context,Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED||ContextCompat.checkSelfPermission(context,Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED){scope.launch{working=true;status="GETTING LOCAL WEATHER";try{val report=withContext(Dispatchers.IO){weatherFor(context)};messages=messages+ChatMessage("assistant",report);Memory.save(context,messages);status="WEATHER UPDATED"}catch(e:Exception){status=e.message?: "WEATHER UNAVAILABLE"}finally{working=false}}}else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION))},modifier=Modifier.weight(1f)){Text("WEATHER",fontSize=9.sp)};OutlinedButton(onClick={pageStudio=true},modifier=Modifier.weight(1f)){Text("PAGE STUDIO",fontSize=9.sp)}}
     Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(7.dp).background(if(working)Color(0xFFFFC45C) else Color(0xFF69E6B1),CircleShape));Spacer(Modifier.width(7.dp));Text(if(working)"JARVIS IS THINKING" else "READY",color=Muted,fontSize=10.sp);Spacer(Modifier.weight(1f));Text(if(provider=="Gemini")gemModel else orModel,color=Cyan,fontSize=9.sp,maxLines=1)}
     if(messages.isEmpty())Column(Modifier.fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){Box(Modifier.size(145.dp).background(Panel,CircleShape),contentAlignment=Alignment.Center){Text("J",color=Cyan,fontSize=78.sp,fontWeight=FontWeight.Light)};Spacer(Modifier.height(20.dp));Text("SYSTEM ONLINE",color=Cyan,fontSize=12.sp,letterSpacing=3.sp);Text("How can I assist you today?",color=Muted,modifier=Modifier.padding(top=8.dp))}
-    else LazyColumn(Modifier.fillMaxSize().padding(horizontal=12.dp),contentPadding=PaddingValues(vertical=10.dp)){items(messages){m->val user=m.role=="user";Column(Modifier.fillMaxWidth().padding(vertical=6.dp),horizontalAlignment=if(user)Alignment.End else Alignment.Start){Text(if(user)"YOU" else "J.A.R.V.I.S.",color=Cyan,fontSize=9.sp,letterSpacing=1.2.sp,modifier=Modifier.padding(8.dp));Surface(color=if(user)Panel2 else Panel,shape=RoundedCornerShape(15.dp),modifier=Modifier.fillMaxWidth(.92f)){Text(m.content,color=White,fontSize=14.sp,lineHeight=21.sp,modifier=Modifier.padding(13.dp))}}};if(working)item{LinearProgressIndicator(Modifier.fillMaxWidth(),color=Cyan,trackColor=Panel2)}}
+    else LazyColumn(Modifier.fillMaxSize().padding(horizontal=12.dp),contentPadding=PaddingValues(vertical=10.dp)){items(messages){m->val user=m.role=="user";Column(Modifier.fillMaxWidth().padding(vertical=6.dp),horizontalAlignment=if(user)Alignment.End else Alignment.Start){Text(if(user)"YOU" else "J.A.R.V.I.S.",color=Cyan,fontSize=9.sp,letterSpacing=1.2.sp,modifier=Modifier.padding(8.dp));Surface(color=if(user)Panel2 else Panel,shape=RoundedCornerShape(15.dp),modifier=Modifier.fillMaxWidth(.92f)){Column(Modifier.padding(13.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){if(m.imageData.isNotBlank()){val bytes=remember(m.imageData){Base64.decode(m.imageData,Base64.DEFAULT)};val bitmap=remember(m.imageData){BitmapFactory.decodeByteArray(bytes,0,bytes.size)?.asImageBitmap()};if(bitmap!=null)Image(bitmap=bitmap,contentDescription="Generated image",modifier=Modifier.fillMaxWidth().heightIn(max=320.dp),contentScale=ContentScale.Fit)};Text(m.content,color=White,fontSize=14.sp,lineHeight=21.sp)}}}};if(working)item{LinearProgressIndicator(Modifier.fillMaxWidth(),color=Cyan,trackColor=Panel2)}}
    }}
   if(settings)AlertDialog(onDismissRequest={if(gemKey.isNotBlank()||orKey.isNotBlank())settings=false},title={Text("SYSTEM CONFIGURATION",color=Cyan)},
    text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("AI PROVIDER",color=Muted,fontSize=10.sp);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(dProvider=="Gemini",{dProvider="Gemini"},label={Text("Gemini")});FilterChip(dProvider=="OpenRouter",{dProvider="OpenRouter"},label={Text("OpenRouter")})}
