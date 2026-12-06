@@ -3,6 +3,15 @@ package com.jarvis.markvi
 import android.Manifest
 import android.location.LocationManager
 import android.graphics.BitmapFactory
+import android.graphics.PixelFormat
+import android.media.ImageReader
+import android.media.projection.MediaProjectionManager
+import android.hardware.display.DisplayManager
+import android.os.Handler
+import android.os.Looper
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -107,6 +116,28 @@ private fun get(url:String):String {
  val c=(URL(url).openConnection() as HttpURLConnection).apply{requestMethod="GET";connectTimeout=15000;readTimeout=20000}
  return try{val r=(if(c.responseCode in 200..299)c.inputStream else c.errorStream).bufferedReader().use{it.readText()};if(c.responseCode !in 200..299)error("HTTP "+c.responseCode);r}finally{c.disconnect()}
 }
+private fun captureApprovedScreen(activity: ComponentActivity, resultCode: Int, data: Intent): Attachment {
+ val manager=activity.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+ val projection=manager.getMediaProjection(resultCode,data)?:error("Screen capture permission was not granted.")
+ val metrics=activity.resources.displayMetrics
+ val width=metrics.widthPixels.coerceAtLeast(1);val height=metrics.heightPixels.coerceAtLeast(1);val density=metrics.densityDpi
+ val reader=ImageReader.newInstance(width,height,PixelFormat.RGBA_8888,2)
+ var display:android.hardware.display.VirtualDisplay?=null
+ try {
+  display=projection.createVirtualDisplay("JARVIS-Air-Snapshot",width,height,density,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader.surface,null,null)
+  val latch=CountDownLatch(1);var bytes:ByteArray?=null
+  reader.setOnImageAvailableListener({r->try{
+   val image=r.acquireLatestImage()?:return@setOnImageAvailableListener
+   image.use { val plane=it.planes[0];val buffer=plane.buffer;val pixelStride=plane.pixelStride;val rowStride=plane.rowStride;val padded=rowStride/pixelStride
+    val bitmap=android.graphics.Bitmap.createBitmap(padded,height,android.graphics.Bitmap.Config.ARGB_8888);bitmap.copyPixelsFromBuffer(buffer)
+    val cropped=android.graphics.Bitmap.createBitmap(bitmap,0,0,width,height);val out=ByteArrayOutputStream();cropped.compress(android.graphics.Bitmap.CompressFormat.JPEG,70,out);bytes=out.toByteArray();bitmap.recycle();cropped.recycle()
+   }
+  }catch(_:Exception){}finally{latch.countDown()}},Handler(Looper.getMainLooper()))
+  if(!latch.await(5,TimeUnit.SECONDS))error("Screen capture timed out. Try again.")
+  val image=bytes?:error("Could not capture the screen.");require(image.size<=8*1024*1024){"Captured image is too large."}
+  Attachment("jarvis-air-screen.jpg","image/jpeg",Base64.encodeToString(image,Base64.NO_WRAP))
+ } finally { display?.release();reader.close();projection.stop() }
+}
 private fun weatherFor(c:android.content.Context):String {
  val lm=c.getSystemService(android.content.Context.LOCATION_SERVICE) as LocationManager
  val loc=try{lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)?:lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)}catch(e:SecurityException){null}
@@ -198,6 +229,11 @@ private fun JarvisEleven(){
   val f=withContext(Dispatchers.IO){val cr=context.contentResolver;val mime=cr.getType(uri)?:"application/octet-stream";val name=cr.query(uri,null,null,null,null)?.use{c->val i=c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);if(i>=0&&c.moveToFirst())c.getString(i) else "attachment"}?:"attachment";val b=cr.openInputStream(uri)?.use{it.readBytes()}?:byteArrayOf();require(b.size<=12*1024*1024){"Maximum file size is 12 MB"};if(mime.startsWith("image/"))Attachment(name,mime,Base64.encodeToString(b,Base64.NO_WRAP)) else {val ok=mime.startsWith("text/")||listOf(".md",".json",".csv",".xml",".kt",".py").any{name.endsWith(it,true)};Attachment(name,mime,text=if(ok)String(b,StandardCharsets.UTF_8).take(100000) else "Text extraction for this format is not available in this build.")}}
   files=files+f;status="ATTACHMENT READY"
  }catch(e:Exception){status=e.message?:"FILE ERROR"}}}
+ val airCapture=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){result->
+  if(result.resultCode==android.app.Activity.RESULT_OK&&result.data!=null){
+   scope.launch{working=true;status="CAPTURING SCREEN";try{val shot=withContext(Dispatchers.IO){captureApprovedScreen(context as ComponentActivity,result.resultCode,result.data!!)};files=files+shot;prompt="Analyze my current screen and help me with what is visible.";status="SCREEN SNAPSHOT READY — REVIEW BEFORE SENDING"}catch(e:Exception){status=e.message?:"SCREEN CAPTURE FAILED"}finally{working=false}}
+  }else status="SCREEN CAPTURE CANCELLED"
+ }
  val speech=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){r->val said=r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull();if(!said.isNullOrBlank())prompt=(prompt+" "+said).trim()}
 
  var newsStarted by remember{mutableStateOf(false)}
