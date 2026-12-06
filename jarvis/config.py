@@ -1,8 +1,15 @@
 from pathlib import Path
 import os
+import sys
 from dotenv import load_dotenv, set_key
 
-ROOT = Path(__file__).resolve().parent.parent
+# In source mode keep .env beside the repository. In a packaged Windows build,
+# keep it beside the executable so it survives PyInstaller's temporary folder.
+if getattr(sys, "frozen", False):
+    ROOT = Path(sys.executable).resolve().parent
+else:
+    ROOT = Path(__file__).resolve().parent.parent
+
 ENV_PATH = ROOT / ".env"
 load_dotenv(ENV_PATH)
 
