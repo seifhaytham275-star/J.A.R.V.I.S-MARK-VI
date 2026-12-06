@@ -1,0 +1,6 @@
+{
+  "example-server": {
+    "command": "python",
+    "args": ["path/to/your_mcp_server.py"]
+  }
+}
