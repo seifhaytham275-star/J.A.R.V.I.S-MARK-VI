@@ -199,6 +199,13 @@ private fun openrouter(key:String,model:String,hist:List<ChatMessage>,files:List
 
 
 
+private fun isReadOnlyMcpTool(name:String):Boolean {
+    val normalized = name.lowercase()
+    val mutating = listOf("create","update","delete","write","send","post","patch","put","execute","run","deploy","commit","push","merge","close","assign","comment","reply","invite","remove","modify","edit","transfer","purchase","payment","cancel","approve")
+    if (mutating.any { normalized.contains(it) }) return false
+    return Regex("(?i).*(search|list|get|fetch|read|query|lookup|find|describe|status|inspect|whoami).*").matches(name)
+}
+
 private fun geminiWithMcp(key:String,model:String,hist:List<ChatMessage>,files:List<Attachment>,prompt:String,tools:List<McpTool>,client:McpClient):String {
     val contents = JSONArray()
     hist.takeLast(18).forEach { m ->
@@ -242,7 +249,7 @@ private fun geminiWithMcp(key:String,model:String,hist:List<ChatMessage>,files:L
         calls.forEach { call ->
             val name = call.optString("name")
             val args = call.optJSONObject("args") ?: JSONObject()
-            val allowed = Regex("(?i).*(search|list|get|fetch|read|query|lookup|find|describe|status|inspect|whoami).*").matches(name)
+            val allowed = isReadOnlyMcpTool(name)
             val result = if (!allowed) JSONObject().put("blocked","This tool is not classified as read-only. Ask the user to run it explicitly from MCP Manager.")
             else try { client.callTool(name,args) } catch (e:Exception) { JSONObject().put("error",e.message ?: "MCP call failed") }
             responses.put(JSONObject().put("functionResponse",JSONObject().put("name",name).put("response",result)))
@@ -288,7 +295,7 @@ private fun openrouterWithMcp(key:String,model:String,hist:List<ChatMessage>,fil
             val fn = call.getJSONObject("function")
             val name = fn.getString("name")
             val args = try { JSONObject(fn.optString("arguments","{}")) } catch (_:Exception) { JSONObject() }
-            val allowed = Regex("(?i).*(search|list|get|fetch|read|query|lookup|find|describe|status|inspect|whoami).*").matches(name)
+            val allowed = isReadOnlyMcpTool(name)
             val result = if (!allowed) JSONObject().put("blocked","This tool is not classified as read-only. Ask the user to run it explicitly from MCP Manager.")
             else try { client.callTool(name,args) } catch (e:Exception) { JSONObject().put("error",e.message ?: "MCP call failed") }
             messages.put(JSONObject().put("role","tool").put("tool_call_id",call.optString("id")).put("content",result.toString().take(12000)))
