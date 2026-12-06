@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - "app/**"
+      - "Skills.md"
+      - "README.md"
       - "*.gradle.kts"
       - "gradle.properties"
       - ".github/workflows/android-apk.yml"
