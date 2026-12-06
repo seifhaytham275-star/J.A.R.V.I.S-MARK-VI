@@ -198,6 +198,60 @@ private fun openrouter(key:String,model:String,hist:List<ChatMessage>,files:List
 }
 
 
+
+private fun geminiWithMcp(key:String,model:String,hist:List<ChatMessage>,files:List<Attachment>,prompt:String,tools:List<McpTool>,client:McpClient):String {
+    val contents = JSONArray()
+    hist.takeLast(18).forEach { m ->
+        contents.put(JSONObject().put("role",if(m.role=="assistant") "model" else "user")
+            .put("parts",JSONArray().put(JSONObject().put("text",m.content))))
+    }
+    val currentParts = JSONArray().put(JSONObject().put("text",prompt))
+    files.forEach { f ->
+        if (f.mime.startsWith("image/") && f.base64.isNotBlank()) currentParts.put(JSONObject().put("inline_data",JSONObject().put("mime_type",f.mime).put("data",f.base64)))
+        else if (f.text.isNotBlank()) currentParts.put(JSONObject().put("text","["+f.name+"]\\n"+f.text))
+    }
+    contents.put(JSONObject().put("role","user").put("parts",currentParts))
+    val declarations = JSONArray()
+    tools.filter { it.name.matches(Regex("[A-Za-z0-9_-]{1,64}")) }.forEach { tool ->
+        declarations.put(JSONObject().put("name",tool.name).put("description",(tool.description.ifBlank{"MCP tool"}+" Read-only access only.").take(900)).put("parameters",tool.inputSchema))
+    }
+    val body = JSONObject()
+        .put("systemInstruction",JSONObject().put("parts",JSONArray().put(JSONObject().put("text",JARVIS_SYSTEM_PROMPT))))
+        .put("contents",contents)
+        .put("tools",JSONArray().put(JSONObject().put("function_declarations",declarations)))
+        .put("generationConfig",JSONObject().put("temperature",0.4).put("maxOutputTokens",4096))
+    var finalText = ""
+    for (round in 0 until 4) {
+        val response = JSONObject(post("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",mapOf("x-goog-api-key" to key),body))
+        val candidate = response.optJSONArray("candidates")?.optJSONObject(0) ?: error(response.optJSONObject("error")?.optString("message") ?: "Gemini returned no candidate")
+        val candidateContent = candidate.optJSONObject("content") ?: JSONObject()
+        val parts = candidateContent.optJSONArray("parts") ?: JSONArray()
+        val calls = (0 until parts.length()).mapNotNull { i -> parts.optJSONObject(i)?.optJSONObject("functionCall") }
+        if (calls.isEmpty()) {
+            finalText = (0 until parts.length()).mapNotNull { i -> parts.optJSONObject(i)?.optString("text")?.takeIf { it.isNotBlank() } }.joinToString("\\n")
+            val chunks = candidate.optJSONObject("groundingMetadata")?.optJSONArray("groundingChunks")
+            val sources = (0 until (chunks?.length() ?: 0)).mapNotNull { i ->
+                chunks?.optJSONObject(i)?.optJSONObject("web")?.let { w ->
+                    val uri=w.optString("uri"); if(uri.startsWith("http")) "• "+w.optString("title")+" — "+uri else null
+                }
+            }
+            return finalText + if(sources.isNotEmpty()) "\\n\\nSOURCES\\n"+sources.distinct().joinToString("\\n") else ""
+        }
+        contents.put(JSONObject().put("role","model").put("parts",parts))
+        val responses = JSONArray()
+        calls.forEach { call ->
+            val name = call.optString("name")
+            val args = call.optJSONObject("args") ?: JSONObject()
+            val allowed = Regex("(?i).*(search|list|get|fetch|read|query|lookup|find|describe|status|inspect|whoami).*").matches(name)
+            val result = if (!allowed) JSONObject().put("blocked","This tool is not classified as read-only. Ask the user to run it explicitly from MCP Manager.")
+            else try { client.callTool(name,args) } catch (e:Exception) { JSONObject().put("error",e.message ?: "MCP call failed") }
+            responses.put(JSONObject().put("functionResponse",JSONObject().put("name",name).put("response",result)))
+        }
+        contents.put(JSONObject().put("role","user").put("parts",responses))
+    }
+    return finalText.ifBlank { "MCP tool-call limit reached. Please narrow the request." }
+}
+
 private fun openrouterWithMcp(key:String,model:String,hist:List<ChatMessage>,files:List<Attachment>,prompt:String,tools:List<McpTool>,client:McpClient):String {
     val messages = JSONArray().put(JSONObject().put("role","system").put("content",JARVIS_SYSTEM_PROMPT))
     hist.takeLast(18).forEach { messages.put(JSONObject().put("role",it.role).put("content",it.content)) }
@@ -337,7 +391,7 @@ private fun JarvisEleven(){
     val imageData=withContext(Dispatchers.IO){generateImage(gemKey,actual.removePrefix("/image").trim())}
     messages=messages+ChatMessage("assistant","IMAGE GENERATED",imageData);Memory.save(context,messages);status="IMAGE GENERATED"
    }else{
-    val answer=withContext(Dispatchers.IO){if(provider=="Gemini")gemini(gemKey,gemModel,old,fs,actual) else if(mcpClient!=null&&mcpTools.isNotEmpty())openrouterWithMcp(orKey,orModel,old,fs,actual,mcpTools,mcpClient!!) else openrouter(orKey,orModel,old,fs,actual)}
+    val answer=withContext(Dispatchers.IO){if(mcpClient!=null&&mcpTools.isNotEmpty()){if(provider=="Gemini")geminiWithMcp(gemKey,gemModel,old,fs,actual,mcpTools,mcpClient!!) else openrouterWithMcp(orKey,orModel,old,fs,actual,mcpTools,mcpClient!!)}else if(provider=="Gemini")gemini(gemKey,gemModel,old,fs,actual) else openrouter(orKey,orModel,old,fs,actual)}
     messages=messages+ChatMessage("assistant",answer);Memory.save(context,messages);status="RESPONSE RECEIVED";tts?.speak(answer.take(3000),android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"jarvis-reply")
    }
   }catch(e:Exception){messages=messages+ChatMessage("assistant","Request failed: "+(e.message?:"Unknown error"));Memory.save(context,messages);status="REQUEST FAILED"}finally{working=false}}
