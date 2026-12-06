@@ -25,3 +25,10 @@ Install the APK, open Settings, select Gemini or OpenRouter, enter the correspon
 
 ## Build
 GitHub Actions builds a debug APK on pushes to main and manual workflow dispatch. Download the artifact named JARVIS-MARK-XI-Android-APK from the successful workflow run.
+
+
+## Skills and integrations
+- See `Skills.md` for the documented skill catalog, permissions, privacy boundaries, and plugin availability rules.
+- Remote plugins are connected through MCP Manager; only tools discovered from a connected server are available.
+- WhatsApp sending is not automated. Any message-sharing flow must show a preview and require the user to choose WhatsApp and confirm in the target app.
+- Spoken replies are disabled by default; voice output must be explicitly enabled by the user.
