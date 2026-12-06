@@ -6,7 +6,7 @@ plugins {
 android {
  namespace = "com.jarvis.markvi"
  compileSdk = 35
- defaultConfig { applicationId = "com.jarvis.markvi"; minSdk = 26; targetSdk = 35; versionCode = 8; versionName = "8.0.0" }
+ defaultConfig { applicationId = "com.jarvis.markvi"; minSdk = 26; targetSdk = 35; versionCode = 11; versionName = "11.0.0" }
  buildTypes { release { isMinifyEnabled = false } }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = "17" }
