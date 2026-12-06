@@ -1,8 +1,8 @@
-# J.A.R.V.I.S. MARK VIII — Android
-Version 8.0.0.
+# J.A.R.V.I.S. MARK XI — Android
+Version 11.0.0.
 
 ## Included
-- MARK VIII app identity and refreshed interface.
+- MARK XI app identity and refreshed interface.
 - Gemini and OpenRouter provider selection.
 - API keys encrypted locally using Android Keystore AES-GCM.
 - Gemini Google Search grounding request; returned grounding sources are shown when supplied by the API.
@@ -24,4 +24,4 @@ Install the APK, open Settings, select Gemini or OpenRouter, enter the correspon
 - Email/Gmail integration is intentionally excluded.
 
 ## Build
-GitHub Actions builds a debug APK on pushes to main and manual workflow dispatch. Download the artifact named JARVIS-MARK-VIII-Android-APK from the successful workflow run.
+GitHub Actions builds a debug APK on pushes to main and manual workflow dispatch. Download the artifact named JARVIS-MARK-XI-Android-APK from the successful workflow run.
