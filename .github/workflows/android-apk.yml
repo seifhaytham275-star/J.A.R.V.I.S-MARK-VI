@@ -1,4 +1,4 @@
-name: J.A.R.V.I.S. MARK VIII Android Build
+name: J.A.R.V.I.S. MARK XI Android Build
 
 on:
   workflow_dispatch:
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build:
-    name: Build MARK VIII APK
+    name: Build MARK XI APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -31,10 +31,10 @@ jobs:
           gradle-version: "8.9"
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
-      - name: Upload MARK VIII APK
+      - name: Upload MARK XI APK
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-MARK-VIII-Android-APK
+          name: JARVIS-MARK-XI-Android-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
