@@ -95,7 +95,15 @@ private val Cyan=Color(0xFF65E5FF)
 private val Muted=Color(0xFF8FA7BD)
 private val White=Color(0xFFEAF7FF)
 
-class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{JarvisEleven()}}}
+class MainActivity:ComponentActivity(){
+ override fun onCreate(savedInstanceState:Bundle?){
+  super.onCreate(savedInstanceState)
+  val sharedText=intent?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
+  val sharedUri=if(intent?.action==Intent.ACTION_SEND) intent?.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) else null
+  val sharedFile=try{sharedUri?.let{uri->val mime=contentResolver.getType(uri)?:"image/*";if(mime.startsWith("image/")){val bytes=contentResolver.openInputStream(uri)?.use{it.readBytes()}?:byteArrayOf();if(bytes.size<=12*1024*1024)Attachment("shared-from-browser",mime,Base64.encodeToString(bytes,Base64.NO_WRAP)) else null}else null}}catch(_:Exception){null}
+  setContent{JarvisEleven(sharedText,sharedFile)}
+ }
+}
 data class ChatMessage(val role:String,val content:String,val imageData:String="")
 data class Attachment(val name:String,val mime:String,val base64:String="",val text:String="")
 
@@ -316,10 +324,16 @@ private fun openrouterWithMcp(key:String,model:String,hist:List<ChatMessage>,fil
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun JarvisEleven(){
+private fun JarvisEleven(sharedText:String="",sharedFile:Attachment?=null){
  val context=LocalContext.current;val scope=rememberCoroutineScope()
+ val Ink=if(lightMode)Color(0xFFF4F7FB) else Color(0xFF070B13)
+ val Panel=if(lightMode)Color(0xFFFFFFFF) else Color(0xFF101A29)
+ val Panel2=if(lightMode)Color(0xFFE6EDF5) else Color(0xFF17263A)
+ val Cyan=if(lightMode)Color(0xFF006B82) else Color(0xFF65E5FF)
+ val Muted=if(lightMode)Color(0xFF526477) else Color(0xFF8FA7BD)
+ val White=if(lightMode)Color(0xFF13202D) else Color(0xFFEAF7FF)
  var messages by remember{mutableStateOf<List<ChatMessage>>(Memory.load(context))}
- var prompt by remember{mutableStateOf("")}
+ var prompt by remember{mutableStateOf(sharedText)}
  var provider by remember{mutableStateOf(Vault.read(context,"provider").ifBlank{"Gemini"})}
  var gemKey by remember{mutableStateOf(Vault.read(context,"gemini_key"))}
  var orKey by remember{mutableStateOf(Vault.read(context,"openrouter_key"))}
@@ -328,7 +342,10 @@ private fun JarvisEleven(){
  var settings by remember{mutableStateOf(gemKey.isBlank()&&orKey.isBlank())}
  var working by remember{mutableStateOf(false)}
  var status by remember{mutableStateOf("SYSTEM ONLINE")}
- var files by remember{mutableStateOf(listOf<Attachment>())}
+ var files by remember{mutableStateOf(listOfNotNull(sharedFile))}
+ var lightMode by remember{mutableStateOf(context.getSharedPreferences("jarvis_vii_memory",0).getBoolean("light_mode",false))}
+ var whatsappPage by remember{mutableStateOf(false)}
+ var whatsappDraft by remember{mutableStateOf("")}
  var pageStudio by remember{mutableStateOf(false)}
  var mcpPage by remember{mutableStateOf(false)}
  var mcpEndpoint by remember{mutableStateOf(Vault.read(context,"mcp_endpoint"))}
@@ -406,10 +423,10 @@ private fun JarvisEleven(){
    }
   }catch(e:Exception){messages=messages+ChatMessage("assistant","Request failed: "+(e.message?:"Unknown error"));Memory.save(context,messages);status="REQUEST FAILED"}finally{working=false}}
  }
- MaterialTheme(colorScheme=darkColorScheme(primary=Cyan,background=Ink,surface=Panel,onSurface=White)){
+ MaterialTheme(colorScheme=if(lightMode)lightColorScheme(primary=Cyan,background=Ink,surface=Panel,onSurface=White) else darkColorScheme(primary=Cyan,background=Ink,surface=Panel,onSurface=White)){
   if(searchPage)AlertDialog(onDismissRequest={searchPage=false},title={Text("JARVIS SEARCH ENGINE",color=Cyan)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){OutlinedTextField(searchQuery,{searchQuery=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search the web")});Button(onClick={if(searchQuery.isNotBlank())searchUrl="https://html.duckduckgo.com/html/?q="+java.net.URLEncoder.encode(searchQuery,"UTF-8")}){Text("SEARCH WEB")};AndroidView(factory={ctx->WebView(ctx).apply{webViewClient=WebViewClient();loadUrl(searchUrl)}},update={if(it.url!=searchUrl)it.loadUrl(searchUrl)},modifier=Modifier.fillMaxWidth().height(360.dp))}},confirmButton={TextButton(onClick={searchPage=false}){Text("CLOSE",color=Cyan)}},containerColor=Panel)
   if(pageStudio)AlertDialog(onDismissRequest={pageStudio=false},title={Text("INTERACTIVE PAGE STUDIO",color=Cyan)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Write HTML, CSS and JavaScript. Preview runs locally inside this app.",color=Muted,fontSize=11.sp);OutlinedTextField(pageHtml,{pageHtml=it},modifier=Modifier.fillMaxWidth().height(170.dp),label={Text("HTML / CSS / JS")},minLines=5,maxLines=8);Text("LIVE PREVIEW",color=Cyan,fontSize=10.sp);AndroidView(factory={ctx->WebView(ctx).apply{this.settings.javaScriptEnabled=true;this.settings.domStorageEnabled=false;webViewClient=WebViewClient();loadDataWithBaseURL("https://localhost/",pageHtml,"text/html","UTF-8",null)}},update={it.loadDataWithBaseURL("https://localhost/",pageHtml,"text/html","UTF-8",null)},modifier=Modifier.fillMaxWidth().height(220.dp))}},confirmButton={TextButton(onClick={pageStudio=false}){Text("DONE",color=Cyan)}},containerColor=Panel)
-  Scaffold(containerColor=Ink,topBar={TopAppBar(title={Column{Text("J.A.R.V.I.S.",color=Cyan,fontSize=22.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp);Text("MARK XI / PERSONAL INTELLIGENCE",color=Muted,fontSize=9.sp,letterSpacing=1.2.sp)}},actions={IconButton(onClick={dProvider=provider;dGem=gemKey;dOr=orKey;dGemModel=gemModel;dOrModel=orModel;settings=true}){Icon(Icons.Default.Settings,"Settings",tint=Cyan)}},colors=TopAppBarDefaults.topAppBarColors(containerColor=Ink))},
+  Scaffold(containerColor=Ink,topBar={TopAppBar(title={Column{Text("J.A.R.V.I.S.",color=Cyan,fontSize=22.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp);Text("MARK XI / PERSONAL INTELLIGENCE",color=Muted,fontSize=9.sp,letterSpacing=1.2.sp)}},actions={TextButton(onClick={lightMode=!lightMode;context.getSharedPreferences("jarvis_vii_memory",0).edit().putBoolean("light_mode",lightMode).apply()}){Text(if(lightMode)"LIGHT" else "DARK",color=Cyan,fontSize=10.sp)};IconButton(onClick={dProvider=provider;dGem=gemKey;dOr=orKey;dGemModel=gemModel;dOrModel=orModel;settings=true}){Icon(Icons.Default.Settings,"Settings",tint=Cyan)}},colors=TopAppBarDefaults.topAppBarColors(containerColor=Ink))},
    bottomBar={Column(Modifier.fillMaxWidth().background(Ink).navigationBarsPadding().padding(10.dp)){
     if(files.isNotEmpty())Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){files.forEach{AssistChip(onClick={files=files-it},label={Text("× "+it.name.take(15))})}}
     Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(22.dp)).padding(6.dp),verticalAlignment=Alignment.CenterVertically){
@@ -420,7 +437,7 @@ private fun JarvisEleven(){
     }
     Text(status,color=Muted,fontSize=9.sp,letterSpacing=1.1.sp,modifier=Modifier.padding(start=10.dp,top=4.dp))
    }}){pad->Column(Modifier.fillMaxSize().padding(pad)){
-    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){OutlinedButton(onClick={val now=java.time.ZonedDateTime.now();val stamp=now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, dd MMM yyyy • HH:mm:ss z"));messages=messages+ChatMessage("assistant","LOCAL DEVICE TIME\n"+stamp);Memory.save(context,messages)},modifier=Modifier.weight(1f)){Text("TIME",fontSize=9.sp)};OutlinedButton(onClick={if(ContextCompat.checkSelfPermission(context,Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED||ContextCompat.checkSelfPermission(context,Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED){scope.launch{working=true;status="GETTING LOCAL WEATHER";try{val report=withContext(Dispatchers.IO){weatherFor(context)};messages=messages+ChatMessage("assistant",report);Memory.save(context,messages);status="WEATHER UPDATED"}catch(e:Exception){status=e.message?: "WEATHER UNAVAILABLE"}finally{working=false}}}else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION))},modifier=Modifier.weight(1f)){Text("WEATHER",fontSize=9.sp)};OutlinedButton(onClick={prompt="/image ";},modifier=Modifier.weight(1f)){Text("NANO",fontSize=9.sp)};OutlinedButton(onClick={pageStudio=true},modifier=Modifier.weight(1f)){Text("STUDIO",fontSize=9.sp)}}
+    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){OutlinedButton(onClick={val now=java.time.ZonedDateTime.now();val stamp=now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, dd MMM yyyy • HH:mm:ss z"));messages=messages+ChatMessage("assistant","LOCAL DEVICE TIME\n"+stamp);Memory.save(context,messages)},modifier=Modifier.weight(1f)){Text("TIME",fontSize=9.sp)};OutlinedButton(onClick={if(ContextCompat.checkSelfPermission(context,Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED||ContextCompat.checkSelfPermission(context,Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED){scope.launch{working=true;status="GETTING LOCAL WEATHER";try{val report=withContext(Dispatchers.IO){weatherFor(context)};messages=messages+ChatMessage("assistant",report);Memory.save(context,messages);status="WEATHER UPDATED"}catch(e:Exception){status=e.message?: "WEATHER UNAVAILABLE"}finally{working=false}}}else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION))},modifier=Modifier.weight(1f)){Text("WEATHER",fontSize=9.sp)};OutlinedButton(onClick={prompt="/image ";},modifier=Modifier.weight(1f)){Text("NANO",fontSize=9.sp)};OutlinedButton(onClick={pageStudio=true},modifier=Modifier.weight(1f)){Text("STUDIO",fontSize=9.sp)};OutlinedButton(onClick={whatsappDraft=messages.takeLast(6).joinToString("\\n\\n"){(if(it.role=="user")"You: " else "JARVIS: ")+it.content};whatsappPage=true},modifier=Modifier.weight(1f)){Text("WHATSAPP",fontSize=9.sp)}}
     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
      OutlinedButton(onClick={searchPage=true},modifier=Modifier.weight(1f)){Text("SEARCH ENGINE",fontSize=9.sp)}
      OutlinedButton(onClick={mcpPage=true},modifier=Modifier.weight(1f)){Text("MCP",fontSize=9.sp)}
@@ -434,6 +451,7 @@ private fun JarvisEleven(){
     if(messages.isEmpty())Column(Modifier.fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){Box(Modifier.size(145.dp).background(Panel,CircleShape),contentAlignment=Alignment.Center){Text("J",color=Cyan,fontSize=78.sp,fontWeight=FontWeight.Light)};Spacer(Modifier.height(20.dp));Text("SYSTEM ONLINE",color=Cyan,fontSize=12.sp,letterSpacing=3.sp);Text("How can I assist you today?",color=Muted,modifier=Modifier.padding(top=8.dp))}
     else LazyColumn(Modifier.fillMaxSize().padding(horizontal=12.dp),contentPadding=PaddingValues(vertical=10.dp)){items(messages){m->val user=m.role=="user";Column(Modifier.fillMaxWidth().padding(vertical=6.dp),horizontalAlignment=if(user)Alignment.End else Alignment.Start){Text(if(user)"YOU" else "J.A.R.V.I.S.",color=Cyan,fontSize=9.sp,letterSpacing=1.2.sp,modifier=Modifier.padding(8.dp));Surface(color=if(user)Panel2 else Panel,shape=RoundedCornerShape(15.dp),modifier=Modifier.fillMaxWidth(.92f)){Column(Modifier.padding(13.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){if(m.imageData.isNotBlank()){val bytes=remember(m.imageData){Base64.decode(m.imageData,Base64.DEFAULT)};val bitmap=remember(m.imageData){BitmapFactory.decodeByteArray(bytes,0,bytes.size)?.asImageBitmap()};if(bitmap!=null)Image(bitmap=bitmap,contentDescription="Generated image",modifier=Modifier.fillMaxWidth().heightIn(max=320.dp),contentScale=ContentScale.Fit)};Text(m.content,color=White,fontSize=14.sp,lineHeight=21.sp)}}}};if(working)item{LinearProgressIndicator(Modifier.fillMaxWidth(),color=Cyan,trackColor=Panel2)}}
    }}
+  if(whatsappPage)AlertDialog(onDismissRequest={whatsappPage=false},title={Text("WHATSAPP MESSAGE REVIEW",color=Cyan)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Review the message. Android will open the share chooser; choose WhatsApp and confirm there. JARVIS will not send in the background.",color=Muted,fontSize=11.sp);OutlinedTextField(whatsappDraft,{whatsappDraft=it},modifier=Modifier.fillMaxWidth(),minLines=4,maxLines=8)}},confirmButton={TextButton(onClick={val share=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,whatsappDraft)};context.startActivity(Intent.createChooser(share,"Share with")) ;whatsappPage=false}){Text("CONTINUE TO SHARE",color=Cyan)}},dismissButton={TextButton(onClick={whatsappPage=false}){Text("CANCEL")}},containerColor=Panel)
   if(mcpPage)AlertDialog(onDismissRequest={mcpPage=false},title={Text("MCP SERVER MANAGER",color=Cyan)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
    OutlinedTextField(mcpEndpoint,{mcpEndpoint=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Remote MCP Streamable HTTP URL")})
    OutlinedTextField(mcpToken,{mcpToken=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Bearer token (optional)")},visualTransformation=PasswordVisualTransformation())
