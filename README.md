@@ -1,35 +1,37 @@
-# J.A.R.V.I.S. MARK VI
+# J.A.R.V.I.S. MARK VI — Android
 
-A Windows-first desktop AI assistant powered by OpenRouter, with an extensible MCP tool layer.
+Native Android edition of J.A.R.V.I.S. MARK VI.
 
-## Current implementation
-- PySide6 desktop HUD with chat, model selection, status indicators and settings.
-- OpenRouter chat completions with streaming-compatible architecture (non-streaming first-run baseline).
-- First-run API key setup; saves the key to a local `.env` file beside the app.
-- SQLite conversation history and explicit memory notes.
-- MCP stdio server configuration and tool discovery/execution through the official MCP Python SDK.
-- Permission confirmation before executing MCP tools.
-- Windows packaging workflow using PyInstaller.
+## Build the APK
+Every push that changes the Android project triggers **Build Android APK**. You can also run it manually from GitHub → Actions → Build Android APK → Run workflow.
 
-## Requirements
-- Windows 10/11
-- Python 3.11+
-- OpenRouter API key
+When the workflow succeeds:
+1. Open the workflow run.
+2. Scroll to **Artifacts**.
+3. Download **JARVIS-MARK-VI-Android-APK**.
+4. Extract the ZIP and install `app-debug.apk` on your Android device.
 
-## Run from source
-1. Install Python 3.11 or newer.
-2. Run `run_windows.bat`.
-3. On first launch, enter your OpenRouter API key in Setup.
-4. Choose a model from the model selector or enter a model ID in Settings.
+The build currently targets Android 8.0+ (API 26+) and is built with JDK 17 / Gradle 8.9.
+
+## First launch
+Enter your OpenRouter API key once in the setup dialog. Android does not use a project `.env` file like a desktop app; the key is encrypted locally using Android Keystore-backed AES-GCM storage. It is not committed to this repository or sent anywhere except OpenRouter when you make a chat request.
+
+You can change the model ID and API key in Settings. The default model is `openai/gpt-4o-mini`; change it to any model ID supported by your OpenRouter account.
+
+## Included in this initial Android build
+- Native Android Compose interface with a dark cyan JARVIS HUD theme.
+- OpenRouter chat completion integration.
+- First-run API key setup and encrypted on-device key storage.
+- Local conversation history.
+- MCP remote HTTP endpoint connection and tools-list request.
+
+## MCP on Android
+Android apps cannot launch local MCP stdio processes in the same way a desktop app can. This Android build is designed for reachable **MCP Streamable HTTP** endpoints. The current MCP screen tests the remote endpoint and requests its tool list; it does not yet automatically expose MCP tools to the model or execute them.
+
+## Current limitations
+This is the first Android foundation build. Voice input/output, wake word, screen understanding, advanced agent orchestration, and full MCP tool execution are not implemented yet. Do not treat the initial APK as containing those features.
 
 ## Security
-The requested local `.env` storage is convenient but is plaintext. Keep the file on your own device, never commit it, and never share it. The app adds `.env` to `.gitignore`. MCP servers can run local processes and expose tools, so only connect servers you trust. JARVIS asks before running MCP tools. It does not execute arbitrary shell commands from model output.
-
-## MCP configuration
-Use Settings → MCP Servers to add a server command and arguments. Servers use MCP stdio transport. Example configuration is documented in `config/mcp_servers.example.json`.
-
-## Build Windows EXE
-Push to GitHub and run the **Build Windows EXE** workflow from Actions, or run `build_windows.bat` locally.
-
-## Notes
-Voice, wake-word, screen vision, browser automation and advanced agent workflows are planned extension points, not claimed as complete in this initial foundation.
+- Never paste your API key into GitHub files, issues, or chat.
+- The key is stored encrypted on the Android device.
+- Only connect to MCP endpoints you trust.
