@@ -59,7 +59,7 @@ private val Cyan=Color(0xFF65E5FF)
 private val Muted=Color(0xFF8FA7BD)
 private val White=Color(0xFFEAF7FF)
 
-class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{JarvisEight()}}}
+class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{JarvisEleven()}}}
 data class ChatMessage(val role:String,val content:String)
 data class Attachment(val name:String,val mime:String,val base64:String="",val text:String="")
 
@@ -99,13 +99,13 @@ private fun gemini(key:String,model:String,hist:List<ChatMessage>,files:List<Att
  return answer+(if(sources.isNotEmpty())"\n\nSOURCES\n"+sources.distinct().joinToString("\n") else "")
 }
 private fun openrouter(key:String,model:String,hist:List<ChatMessage>,files:List<Attachment>,prompt:String):String{
- val msgs=JSONArray().put(JSONObject().put("role","system").put("content","You are J.A.R.V.I.S. MARK VIII. Be accurate and transparent."))
+ val msgs=JSONArray().put(JSONObject().put("role","system").put("content","You are J.A.R.V.I.S. MARK XI. Be accurate and transparent."))
  hist.takeLast(18).forEach{msgs.put(JSONObject().put("role",it.role).put("content",it.content))}
  val parts=JSONArray().put(JSONObject().put("type","text").put("text",prompt))
  files.forEach{f->if(f.mime.startsWith("image/")&&f.base64.isNotBlank())parts.put(JSONObject().put("type","image_url").put("image_url",JSONObject().put("url","data:"+f.mime+";base64,"+f.base64))) else if(f.text.isNotBlank())parts.put(JSONObject().put("type","text").put("text","["+f.name+"]\n"+f.text))}
  msgs.put(JSONObject().put("role","user").put("content",parts))
  val body=JSONObject().put("model",model).put("messages",msgs).put("temperature",0.65).put("plugins",JSONArray().put(JSONObject().put("id","web")))
- val res=JSONObject(post("https://openrouter.ai/api/v1/chat/completions",mapOf("Authorization" to "Bearer "+key,"HTTP-Referer" to "https://github.com/seifhaytham275-star/J.A.R.V.I.S-MARK-VI","X-Title" to "JARVIS MARK VIII"),body))
+ val res=JSONObject(post("https://openrouter.ai/api/v1/chat/completions",mapOf("Authorization" to "Bearer "+key,"HTTP-Referer" to "https://github.com/seifhaytham275-star/J.A.R.V.I.S-MARK-VI","X-Title" to "JARVIS MARK XI"),body))
  val msg=res.getJSONArray("choices").getJSONObject(0).getJSONObject("message")
  val answer=msg.optString("content")
  val annotations=msg.optJSONArray("annotations")
@@ -115,7 +115,7 @@ private fun openrouter(key:String,model:String,hist:List<ChatMessage>,files:List
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun JarvisEight(){
+private fun JarvisEleven(){
  val context=LocalContext.current;val scope=rememberCoroutineScope()
  var messages by remember{mutableStateOf<List<ChatMessage>>(Memory.load(context))}
  var prompt by remember{mutableStateOf("")}
@@ -154,7 +154,7 @@ private fun JarvisEight(){
  }
  MaterialTheme(colorScheme=darkColorScheme(primary=Cyan,background=Ink,surface=Panel,onSurface=White)){
   if(pageStudio)AlertDialog(onDismissRequest={pageStudio=false},title={Text("INTERACTIVE PAGE STUDIO",color=Cyan)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Write HTML, CSS and JavaScript. Preview runs locally inside this app.",color=Muted,fontSize=11.sp);OutlinedTextField(pageHtml,{pageHtml=it},modifier=Modifier.fillMaxWidth().height(170.dp),label={Text("HTML / CSS / JS")},minLines=5,maxLines=8);Text("LIVE PREVIEW",color=Cyan,fontSize=10.sp);AndroidView(factory={ctx->WebView(ctx).apply{this.settings.javaScriptEnabled=true;this.settings.domStorageEnabled=false;webViewClient=WebViewClient();loadDataWithBaseURL("https://localhost/",pageHtml,"text/html","UTF-8",null)}},update={it.loadDataWithBaseURL("https://localhost/",pageHtml,"text/html","UTF-8",null)},modifier=Modifier.fillMaxWidth().height(220.dp))}},confirmButton={TextButton(onClick={pageStudio=false}){Text("DONE",color=Cyan)}},containerColor=Panel)
-  Scaffold(containerColor=Ink,topBar={TopAppBar(title={Column{Text("J.A.R.V.I.S.",color=Cyan,fontSize=22.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp);Text("MARK VIII / PERSONAL INTELLIGENCE",color=Muted,fontSize=9.sp,letterSpacing=1.2.sp)}},actions={IconButton(onClick={dProvider=provider;dGem=gemKey;dOr=orKey;dGemModel=gemModel;dOrModel=orModel;settings=true}){Icon(Icons.Default.Settings,"Settings",tint=Cyan)}},colors=TopAppBarDefaults.topAppBarColors(containerColor=Ink))},
+  Scaffold(containerColor=Ink,topBar={TopAppBar(title={Column{Text("J.A.R.V.I.S.",color=Cyan,fontSize=22.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp);Text("MARK XI / PERSONAL INTELLIGENCE",color=Muted,fontSize=9.sp,letterSpacing=1.2.sp)}},actions={IconButton(onClick={dProvider=provider;dGem=gemKey;dOr=orKey;dGemModel=gemModel;dOrModel=orModel;settings=true}){Icon(Icons.Default.Settings,"Settings",tint=Cyan)}},colors=TopAppBarDefaults.topAppBarColors(containerColor=Ink))},
    bottomBar={Column(Modifier.fillMaxWidth().background(Ink).navigationBarsPadding().padding(10.dp)){
     if(files.isNotEmpty())Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){files.forEach{AssistChip(onClick={files=files-it},label={Text("× "+it.name.take(15))})}}
     Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(22.dp)).padding(6.dp),verticalAlignment=Alignment.CenterVertically){
