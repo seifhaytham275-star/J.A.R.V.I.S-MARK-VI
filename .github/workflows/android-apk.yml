@@ -5,7 +5,6 @@ on:
   push:
     branches: [main]
     paths:
-      - "app/**"
       - "*.gradle.kts"
       - "gradle.properties"
       - ".github/workflows/android-apk.yml"
