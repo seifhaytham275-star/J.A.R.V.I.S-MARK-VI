@@ -1,37 +1,19 @@
-# J.A.R.V.I.S. MARK VI — Android
+# J.A.R.V.I.S. MARK VII — Android
+Version 7.0.0.
 
-Native Android edition of J.A.R.V.I.S. MARK VI.
-
-## Build the APK
-Every push that changes the Android project triggers **Build Android APK**. You can also run it manually from GitHub → Actions → Build Android APK → Run workflow.
-
-When the workflow succeeds:
-1. Open the workflow run.
-2. Scroll to **Artifacts**.
-3. Download **JARVIS-MARK-VI-Android-APK**.
-4. Extract the ZIP and install `app-debug.apk` on your Android device.
-
-The build currently targets Android 8.0+ (API 26+) and is built with JDK 17 / Gradle 8.9.
-
-## First launch
-Enter your OpenRouter API key once in the setup dialog. Android does not use a project `.env` file like a desktop app; the key is encrypted locally using Android Keystore-backed AES-GCM storage. It is not committed to this repository or sent anywhere except OpenRouter when you make a chat request.
-
-You can change the model ID and API key in Settings. The default model is `openai/gpt-4o-mini`; change it to any model ID supported by your OpenRouter account.
-
-## Included in this initial Android build
-- Native Android Compose interface with a dark cyan JARVIS HUD theme.
-- OpenRouter chat completion integration.
-- First-run API key setup and encrypted on-device key storage.
+- Redesigned dark holographic chat interface.
+- Gemini API and OpenRouter provider selector.
+- Gemini default model: `gemini-4-hydrogen`.
+- Google Search grounding requested for Gemini.
+- OpenRouter web plugin requested where supported by model/account.
+- Image attachments sent as multimodal image input.
+- Text/Markdown/JSON/CSV/XML/Kotlin/Python attachments read as UTF-8 text.
+- Android speech-to-text input (Arabic Egypt locale) and spoken replies.
+- Separate provider API keys encrypted locally with Android Keystore AES-GCM.
 - Local conversation history.
-- MCP remote HTTP endpoint connection and tools-list request.
 
-## MCP on Android
-Android apps cannot launch local MCP stdio processes in the same way a desktop app can. This Android build is designed for reachable **MCP Streamable HTTP** endpoints. The current MCP screen tests the remote endpoint and requests its tool list; it does not yet automatically expose MCP tools to the model or execute them.
+Setup: Install APK, open Settings, choose provider, enter its API key once and save. Model IDs are editable. Actual model access depends on provider account. Attachments are limited to 12 MB. Other binary document formats are not parsed in this build.
 
-## Current limitations
-This is the first Android foundation build. Voice input/output, wake word, screen understanding, advanced agent orchestration, and full MCP tool execution are not implemented yet. Do not treat the initial APK as containing those features.
+Search depends on the selected provider/model and account support; not every response necessarily uses search. Never share API keys or attach untrusted files.
 
-## Security
-- Never paste your API key into GitHub files, issues, or chat.
-- The key is stored encrypted on the Android device.
-- Only connect to MCP endpoints you trust.
+Build: GitHub Actions creates `JARVIS-MARK-VI-Android-APK`; extract `app-debug.apk`.
