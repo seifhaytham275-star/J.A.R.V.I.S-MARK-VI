@@ -1,5 +1,5 @@
-# J.A.R.V.I.S. MARK XI — Android
-Version 11.0.0.
+# J.A.R.V.I.S. MARK X — Android
+Version 10.0.0.
 
 ## Included
 - MARK XI app identity and refreshed interface.
@@ -32,3 +32,11 @@ GitHub Actions builds a debug APK on pushes to main and manual workflow dispatch
 - Remote plugins are connected through MCP Manager; only tools discovered from a connected server are available.
 - WhatsApp sending is not automated. Any message-sharing flow must show a preview and require the user to choose WhatsApp and confirm in the target app.
 - Spoken replies are disabled by default; voice output must be explicitly enabled by the user.
+
+
+## VYBE Music integration
+- The VYBE music experience is embedded in JARVIS MARK X.
+- Import and play local audio files, search YouTube using a user-provided restricted YouTube Data API v3 key, and play YouTube content only through the official embedded player.
+- Listening statistics are stored locally and can be added to the JARVIS conversation for analysis.
+- VYBE does not rip, extract, or download YouTube audio. Listening statistics do not track activity in other apps.
+- The standalone VYBE app can pass its listening summary back to JARVIS through `jarvis://vybe/insights`.
