@@ -1,8 +1,8 @@
-# J.A.R.V.I.S. MARK X — Android
-Version 10.0.0.
+# JARVIS MARK XII — Android
+Version 11.0.0.
 
 ## Included
-- MARK XI app identity and refreshed interface.
+- MARK XII app identity and refreshed interface.
 - Gemini and OpenRouter provider selection.
 - API keys encrypted locally using Android Keystore AES-GCM.
 - Gemini Google Search grounding request; returned grounding sources are shown when supplied by the API.
@@ -34,9 +34,9 @@ GitHub Actions builds a debug APK on pushes to main and manual workflow dispatch
 - Spoken replies are disabled by default; voice output must be explicitly enabled by the user.
 
 
-## VYBE Music integration
-- The VYBE music experience is embedded in JARVIS MARK X.
+## JARVIS Music Music integration
+- The JARVIS Music music experience is embedded in JARVIS MARK XI.
 - Import and play local audio files, search YouTube using a user-provided restricted YouTube Data API v3 key, and play YouTube content only through the official embedded player.
 - Listening statistics are stored locally and can be added to the JARVIS conversation for analysis.
-- VYBE does not rip, extract, or download YouTube audio. Listening statistics do not track activity in other apps.
-- The standalone VYBE app can pass its listening summary back to JARVIS through `jarvis://vybe/insights`.
+- JARVIS Music does not rip, extract, or download YouTube audio. Listening statistics do not track activity in other apps.
+- The  can pass its listening summary back to JARVIS through `jarvis://vybe/insights`.
