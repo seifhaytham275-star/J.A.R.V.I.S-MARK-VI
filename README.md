@@ -1,8 +1,8 @@
-# JARVIS MARK XII — Android
+# JARVIS MARK XI — Android
 Version 11.0.0.
 
 ## Included
-- MARK XII app identity and refreshed interface.
+- MARK XI app identity and refreshed interface.
 - Gemini and OpenRouter provider selection.
 - API keys encrypted locally using Android Keystore AES-GCM.
 - Gemini Google Search grounding request; returned grounding sources are shown when supplied by the API.
