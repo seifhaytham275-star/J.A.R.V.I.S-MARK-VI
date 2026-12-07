@@ -33,7 +33,7 @@ jobs:
           gradle-version: "8.9"
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
-      - name: Upload MARK XI APK
+      - name: Upload MARK X APK
         uses: actions/upload-artifact@v4
         with:
           name: JARVIS-MARK-X-Android-APK
