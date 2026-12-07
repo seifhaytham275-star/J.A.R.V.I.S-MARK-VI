@@ -1,4 +1,4 @@
-name: J.A.R.V.I.S. MARK XI Android Build
+name: J.A.R.V.I.S. MARK X Android Build
 
 on:
   workflow_dispatch:
@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   build:
-    name: Build MARK XI APK
+    name: Build MARK X APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -36,7 +36,7 @@ jobs:
       - name: Upload MARK XI APK
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-MARK-XI-Android-APK
+          name: JARVIS-MARK-X-Android-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
