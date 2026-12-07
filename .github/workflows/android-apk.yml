@@ -1,4 +1,4 @@
-name: JARVIS MARK XII Android Build
+name: JARVIS MARK XI Android Build
 
 on:
   workflow_dispatch:
