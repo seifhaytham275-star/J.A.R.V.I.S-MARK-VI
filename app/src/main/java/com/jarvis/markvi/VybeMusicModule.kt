@@ -182,8 +182,7 @@ fun VybeMusicScreen(
                         Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF432C79), Color(0xFF1B1D38), Color(0xFF174A50))), RoundedCornerShape(24.dp)).padding(22.dp)) {
                             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                 Text("YOUR SOUND. YOUR SPACE.", color = Color(0xFFD9CEFF), fontSize = 10.sp, letterSpacing = 2.sp)
-                                Text("Your music.
-One intelligent hub.", color = VybeText, fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 35.sp)
+                                Text("Your music.\nOne intelligent hub.", color = VybeText, fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 35.sp)
                                 Text("VYBE music tools are now part of JARVIS MARK X.", color = Color(0xFFD3CDE3))
                                 Button(onClick = { selectedTab = "Search" }, colors = ButtonDefaults.buttonColors(containerColor = VybePurple)) { Text("Explore music") }
                             }
