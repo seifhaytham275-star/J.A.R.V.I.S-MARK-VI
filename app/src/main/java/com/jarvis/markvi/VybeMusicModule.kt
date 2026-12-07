@@ -121,7 +121,7 @@ fun VybeMusicScreen(
 
     fun search() {
         if (searchText.isBlank()) { searchError = "Enter a song or artist."; return }
-        if (apiKey.isBlank()) { showSettings = true; searchError = "Add your YouTube Data API key in VYBE settings."; return }
+        if (apiKey.isBlank()) { showSettings = true; searchError = "Add your YouTube Data API key in JARVIS Music settings."; return }
         isSearching = true
         searchError = ""
         scope.launch {
@@ -135,24 +135,24 @@ fun VybeMusicScreen(
     val topArtist = history.map { it.substringAfter("|", "Unknown") }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: "Not enough data"
     val topTrack = history.map { it.substringBefore("|") }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: "Not enough data"
     val insightText = buildString {
-        appendLine("VYBE LISTENING INTELLIGENCE")
+        appendLine("JARVIS MUSIC LISTENING INTELLIGENCE")
         appendLine("Total play sessions: $playCount")
         appendLine("Local tracks: ${tracks.size}")
         appendLine("Top artist: $topArtist")
         appendLine("Most played track: $topTrack")
         appendLine("Recent listening history:")
         history.takeLast(10).forEach { appendLine("- ${it.substringBefore("|")} — ${it.substringAfter("|")}") }
-        append("These statistics only include playback started inside VYBE.")
+        append("These statistics only include playback started inside JARVIS Music.")
     }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = VybePurple, secondary = VybeMint, background = VybeBg, surface = VybePanel, onSurface = VybeText)) {
         Column(Modifier.fillMaxSize().background(VybeBg)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("J.A.R.V.I.S. × VYBE", color = VybeText, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
-                    Text("MARK X MUSIC INTELLIGENCE", color = VybeMuted, fontSize = 9.sp, letterSpacing = 1.5.sp)
+                    Text("JARVIS MUSIC", color = VybeText, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
+                    Text("MARK XI • OFFLINE MUSIC", color = VybeMuted, fontSize = 9.sp, letterSpacing = 1.5.sp)
                 }
-                IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "VYBE settings", tint = VybeText) }
+                IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "JARVIS Music settings", tint = VybeText) }
                 IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Close VYBE", tint = VybeText) }
             }
             if (currentTrack != null) {
@@ -183,7 +183,7 @@ fun VybeMusicScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                 Text("YOUR SOUND. YOUR SPACE.", color = Color(0xFFD9CEFF), fontSize = 10.sp, letterSpacing = 2.sp)
                                 Text("Your music.\nOne intelligent hub.", color = VybeText, fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 35.sp)
-                                Text("VYBE music tools are now part of JARVIS MARK X.", color = Color(0xFFD3CDE3))
+                                Text("JARVIS Music is built into JARVIS MARK XI. Local audio plays offline.", color = Color(0xFFD3CDE3))
                                 Button(onClick = { selectedTab = "Search" }, colors = ButtonDefaults.buttonColors(containerColor = VybePurple)) { Text("Explore music") }
                             }
                         }
@@ -248,8 +248,8 @@ fun VybeMusicScreen(
                     item { VybeMetric("LOCAL TRACKS", tracks.size.toString(), Modifier.fillMaxWidth()) }
                     item { VybeMetric("TOP ARTIST", topArtist, Modifier.fillMaxWidth()) }
                     item { VybeMetric("MOST PLAYED TRACK", topTrack, Modifier.fillMaxWidth()) }
-                    item { Button(onClick = { onSendInsightsToJarvis(insightText) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = VybePurple)) { Icon(Icons.Default.Sync, null); Spacer(Modifier.width(8.dp)); Text("Send insights to JARVIS") } }
-                    item { Text("Only playback started inside VYBE is counted. No tracking of other apps.", color = VybeMuted, fontSize = 11.sp) }
+                    item { Button(onClick = { onSendInsightsToJarvis(insightText) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = VybePurple)) { Icon(Icons.Default.Sync, null); Spacer(Modifier.width(8.dp)); Text("Share insights with JARVIS") } }
+                    item { Text("Only playback started inside JARVIS Music is counted. No tracking of other apps.", color = VybeMuted, fontSize = 11.sp) }
                 }
             }
             if (activeVideo != null) {
@@ -264,7 +264,7 @@ fun VybeMusicScreen(
                             loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "UTF-8", null)
                         }
                     }, modifier = Modifier.fillMaxWidth().height(190.dp))
-                    Text("YouTube playback uses the official embedded player. VYBE does not extract or download YouTube audio.", color = VybeMuted, fontSize = 10.sp)
+                    Text("YouTube playback uses the official embedded player. Online discovery requires internet; local audio remains available offline.", color = VybeMuted, fontSize = 10.sp)
                 }
             }
         }
@@ -273,7 +273,7 @@ fun VybeMusicScreen(
     if (showSettings) AlertDialog(
         onDismissRequest = { showSettings = false },
         containerColor = VybePanel,
-        title = { Text("VYBE MUSIC SETTINGS", color = VybeText) },
+        title = { Text("JARVIS MUSIC SETTINGS", color = VybeText) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("YouTube Data API v3 key", color = VybeMuted)
             OutlinedTextField(apiKey, { apiKey = it }, singleLine = true, placeholder = { Text("Paste your restricted API key") })
